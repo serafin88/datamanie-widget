@@ -1,23 +1,33 @@
-# Datamanie Widget 1.1.0
+# Datamanie Widget
 
-[English version / Anglická verze](README.md)
+[English version](README.md)
 
-Neoficiální widget pro českou předplacenou O2 Datamanii 100 GB. Přihlášení e-mailem a heslem ověřeno na jednom účtu.
+Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní pro Windows. Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu. Projekt je nezávislý a není podporován ani schválen společností O2.
 
-![Light](docs/images/cs/widget-light.png) ![Dark](docs/images/cs/widget-dark.png)
+![Světlý](docs/images/cs/widget-light.png) ![Tmavý](docs/images/cs/widget-dark.png)
 
-## Instalace
+## Stažení a instalace
 
-Spusťte instalátor Windows, vyberte jazyk a v menu widgetu nastavte přihlašovací údaje. Vyžaduje Microsoft Edge.
+**Poslední veřejné vydání: [v1.1.0 (24. 12. 2026)](https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.0).** Instalační soubor pro Windows ověřte proti `SHA256SUMS.txt` přiloženému k vydání. Součástí vydání jsou také čtyři archivy zdrojů Qt/PySide a soubor s jejich kontrolními součty.
 
-Kandidát vydání; veřejné stažení zatím není dostupné. Windows 10 a 11 ověřeny na vývojových verzích; Linux není podporován. Nezávislý projekt bez podpory O2.
+Požadavky: Windows 10/11 x64, Microsoft Edge a [Microsoft Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) verze 14.51.36247 nebo novější. Instalace runtime může vyžadovat práva správce; samotný instalátor widgetu jej neobsahuje a běží bez administrátorských práv. Přihlašovací údaje nastavujte v menu widgetu.
+
+## Bezpečnost a stav vydání
+
+**Bezpečnostní upozornění — 24. 12. 2026:** Nezávislý *statický* audit verze 1.1.0 skončil **CONDITIONAL PASS** (72/100) s 19 otevřenými nálezy, z toho jedním HIGH: prohlížeč spouštěný přes Playwright nemá výslovně zapnutý Chromium sandbox. Alternativní příkazová správa účtu může obejít reset relace prováděný v GUI. Žádný z těchto nálezů nedokazuje únik přihlašovacích údajů. Oba mají přednost v opravné verzi 1.1.1; zveřejněný instalátor 1.1.0 zatím opraven není. Pro změnu účtu a odhlášení používejte GUI, nikoliv přepínače `--setup` a `--clear-credentials`. V prostředí s vyššími bezpečnostními nároky zvažte vyčkání na opravnou verzi.
+
+Instalátor **není digitálně podepsaný**. SHA-256 ověřuje integritu, nikoliv totožnost vydavatele. Stahujte pouze z oficiálního odkazu výše a nevypínejte bezpečnostní ochranu Windows. Přesný obsah nativních knihoven, korespondence zdrojů LGPL a možnost jejich výměny zůstávají k ověření. Neznamená to prokázané porušení licence ani dokončený bezpečnostní audit binárky.
+
+Funkční provoz na Windows 10/11 ověřoval autor, nikoliv nezávislý auditor na vydané binárce. Linux není podporován. Rozhraní O2 se může změnit.
+
+## Dokumentace
 
 - [Uživatelský návod](docs/cs/USER_GUIDE.md)
-- [Build](docs/BUILD.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security](SECURITY.md)
-- [Changelog](CHANGELOG.md)
-- [MIT](LICENSE)
-
-
-Požadavek Windows: nainstalujte Microsoft Visual C++ Redistributable x64 (14.51.36247 nebo novější) od [Microsoftu](https://aka.ms/vc14/vc_redist.x64.exe). Instalace může vyžadovat práva správce. Instalátor widgetu jej neobsahuje.
+- [Sestavení](docs/BUILD.md)
+- [Architektura](docs/ARCHITECTURE.md)
+- [Bezpečnost a hlášení zranitelností](SECURITY.md)
+- [Stav vydání a otevřené nálezy](docs/RELEASE_STATUS_1.1.0.md)
+- [Zdroje Qt/PySide](docs/QT_SOURCES.md)
+- [Výměna LGPL knihoven](docs/LGPL_LIBRARY_REPLACEMENT.md)
+- [Seznam změn](CHANGELOG.md)
+- [Licence MIT pro původní kód](LICENSE)
