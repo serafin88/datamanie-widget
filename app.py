@@ -1299,7 +1299,7 @@ class Widget(QWidget):
     def show_about(self):
         """Display localized version and independent-project information."""
         show_information(self, tr('O aplikaci'),
-                         APP_NAME + ' 1.1.0\n\n' +
+                         APP_NAME + ' 1.1.1\n\n' +
                          tr('Autor') + ': Tomáš Vafek (serafin88)\n' +
                          tr('Licence') + ': MIT\n' +
                          tr('Projekt') + ': https://github.com/serafin88/datamanie-widget\n\n' +

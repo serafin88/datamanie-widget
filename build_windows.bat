@@ -1,9 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Datamanie Widget 1.1.0 - Windows build
+title Datamanie Widget 1.1.1 - Windows build
 echo.
-echo Datamanie Widget v1.1.0 - GUI and diagnostic executable build
+echo Datamanie Widget v1.1.1 - GUI and diagnostic executable build
 where py >nul 2>&1
 if errorlevel 1 goto :fail
 py -m pip install -r requirements-windows.lock.txt
