@@ -333,6 +333,7 @@ class FetchThread(QThread):
                 ROOT.mkdir(parents=True, exist_ok=True)
                 browser_options = {
                     'headless': not self.show_browser,
+                    'chromium_sandbox': True,
                     'viewport': {'width': 1050, 'height': 800},
                 }
                 if sys.platform == 'win32':
@@ -1716,8 +1717,6 @@ def main():
     parser.add_argument('--visible-browser', action='store_true', help='Show Edge for debugging login')
     parser.add_argument('--install-startup', action='store_true', help='Start automatically when signing in to Windows')
     parser.add_argument('--remove-startup', action='store_true', help='Disable Windows auto-start')
-    parser.add_argument('--setup', action='store_true', help='Store O2 credentials securely')
-    parser.add_argument('--clear-credentials', action='store_true', help='Delete saved credentials')
     parser.add_argument('--handoff-from', type=int, metavar='PID', help=argparse.SUPPRESS)
     parser.add_argument('--uninstall-cleanup', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--keep-preferences', action='store_true', help=argparse.SUPPRESS)
@@ -1735,12 +1734,6 @@ def main():
         return 0
     if args.remove_startup:
         set_windows_startup(False)
-        return 0
-    if args.setup:
-        configure_credentials()
-        return 0
-    if args.clear_credentials:
-        clear_credentials()
         return 0
     release_instance = acquire_single_instance()
     if release_instance is None:
