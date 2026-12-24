@@ -1,0 +1,35 @@
+name: Static regression checks
+
+on:
+  push:
+    branches:
+      - release/1.1.1
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-tests:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile Python sources
+        shell: pwsh
+        run: python -m compileall -q app.py o2_auth.py translations.py translations_en.py test_error_labels.py test_localization.py test_security_regressions.py
+      - name: Static security regressions
+        shell: pwsh
+        run: python test_security_regressions.py
+      - name: Error-label tests
+        shell: pwsh
+        run: python test_error_labels.py
+      - name: Localization tests
+        shell: pwsh
+        run: python test_localization.py
