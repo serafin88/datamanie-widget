@@ -4,4 +4,6 @@ User-reported Windows acceptance: About dialog, corrected installation path, old
 
 Local checks: 48 automated assertions passed; source scan 578 files, six reviewed findings (test fixtures, scanner pattern and keyring label). Distribution ZIP integrity passed, 1,058 entries; no matching MSVC runtime DLLs, private artifact names or exact workstation user path in UTF-8/UTF-16LE member bytes. This is not a full scan of nested compressed executable contents. Installer SHA256 verified separately. No application or installer code changed.
 
+**Historical acceptance record:** The following publication-pending statement describes the pre-release state. Version 1.1.0 was published on 2026-12-24; see [release status](RELEASE_STATUS_1.1.0.md). Exact LGPL source correspondence and replacement testing remain open.
+
 Publication remains pending: verify and make available corresponding Qt/PySide sources and necessary build scripts/patches; see QT_SOURCES.md. Native advisory review is limited, not a guarantee of absence of vulnerabilities. Original CI logs are not independently required. No claim of comprehensive legal or security certification.

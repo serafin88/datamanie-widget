@@ -534,7 +534,7 @@ class FetchThread(QThread):
                             pass
                     creds = get_credentials()
                     if not creds and not dashboard_signed_in:
-                        raise RuntimeError('Chybí přihlášení: spusť py app.py --setup')
+                        raise RuntimeError('Chybí přihlášení: nastavte přihlašovací údaje ve widgetu')
                     if not dashboard_signed_in:
                         if not login_automatically(page, creds):
                             raise RuntimeError('Nepodařilo se vyplnit přihlašovací formulář.')

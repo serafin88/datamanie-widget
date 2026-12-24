@@ -22,7 +22,17 @@ D8C56403FFEFB6540335541EB03261A3BB107ADA6F4F5798B39890F35556E1F7  node-v26.15.1.
 809C73022DFBDA5DC7C6C6908CB838D59CBBACE61C02F4E6B5CBF0B3C456CA03  openssl-3.5.10.tar.gz
 ```
 
+**Post-release clarification (2026-12-24):** The four Qt/PySide source archives were published as assets of v1.1.0. The statements below describe the earlier RC status, not current publication status. Exact binary/source correspondence, completeness of build materials and practical LGPL library replacement remain unverified.
+
 Archives are on the Windows workstation, not included in this RC. Publication and exact LGPL correspondence remain unverified. Microsoft redistribution entitlement cannot be inferred from DLL signatures. DEP-04 remains open.
+
+## Published v1.1.0 installer follow-up inventory (2026-12-24)
+
+The maintainer extracted the published 59,647,221-byte installer with `innoextract` 1.13.0. The resulting inventory contained 902 files, including 66 PE files: 3 EXE, 35 DLL and 28 PYD. SHA-256 was calculated for all 66 PE files. The reproducible per-file manifest is [V1.1.0_PE_SHA256SUMS.txt](V1.1.0_PE_SHA256SUMS.txt) (SHA-256: `583009546c0ad68ec9e105b1c2572109d75a4ac0fb5addb22afe1f5fbf697885`). It can be checked from the extraction root with `sha256sum -c /path/to/V1.1.0_PE_SHA256SUMS.txt`. All 66 entries passed locally. This is a maintainer-generated manifest, not an independent audit artifact.
+
+Embedded version evidence included Qt 6.12.1, OpenSSL 3.5.10, Node.js 26.15.1, Mesa 11.2.2 and LLVM 3.6.2. Selected Authenticode signature chains verified successfully for Qt6Core.dll, Qt6Gui.dll, Qt6Network.dll, Qt6Widgets.dll, opengl32sw.dll and shiboken6.abi3.dll (The Qt Company Oy); libssl-3.dll and libcrypto-3.dll (Python Software Foundation); and `playwright/driver/node.exe` (OpenJS Foundation). Timestamp signatures/chains also verified for the two OpenSSL DLLs and Node.js executable using Microsoft Public RSA Timestamping CA 2020.
+
+The root and timestamp CA fingerprints were checked against the recorded reference fingerprints. Timestamp verification was run with CRL checking disabled (`-ignore-crl`); revocation status was not established. These checks cover only the named files and do not imply that every PE file is signed. They are not an independent audit, complete CVE review, complete provenance assessment, or proof of exact source correspondence. DEP-02 remains open pending targeted advisory review and complete evidence review; LIC-01 remains open pending exact LGPL source/build correspondence, notice review and a practical DLL/PYD replacement test.
 
 ## MSVC deployment decision
 Use the system x64 runtime downloaded directly by the user from Microsoft. The spec excludes runtime DLLs and the build guard rejects residual copies. Registry detection follows https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files/. Minimum 14.51.36247 is provisional pending Windows testing. No claim of redistribution entitlement is needed for the excluded standalone DLLs. Exact Qt source correspondence remains open.

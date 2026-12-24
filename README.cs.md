@@ -16,7 +16,9 @@ Požadavky: Windows 10/11 x64, Microsoft Edge a [Microsoft Visual C++ Redistribu
 
 **Bezpečnostní upozornění — 24. 12. 2026:** Nezávislý *statický* audit verze 1.1.0 skončil **CONDITIONAL PASS** (72/100) s 19 otevřenými nálezy, z toho jedním HIGH: prohlížeč spouštěný přes Playwright nemá výslovně zapnutý Chromium sandbox. Alternativní příkazová správa účtu může obejít reset relace prováděný v GUI. Žádný z těchto nálezů nedokazuje únik přihlašovacích údajů. Oba mají přednost v opravné verzi 1.1.1; zveřejněný instalátor 1.1.0 zatím opraven není. Pro změnu účtu a odhlášení používejte GUI, nikoliv přepínače `--setup` a `--clear-credentials`. V prostředí s vyššími bezpečnostními nároky zvažte vyčkání na opravnou verzi.
 
-Instalátor **není digitálně podepsaný**. SHA-256 ověřuje integritu, nikoliv totožnost vydavatele. Stahujte pouze z oficiálního odkazu výše a nevypínejte bezpečnostní ochranu Windows. Přesný obsah nativních knihoven, korespondence zdrojů LGPL a možnost jejich výměny zůstávají k ověření. Neznamená to prokázané porušení licence ani dokončený bezpečnostní audit binárky.
+Instalátor **není digitálně podepsaný**. SHA-256 ověřuje integritu, nikoliv totožnost vydavatele. Stahujte pouze z oficiálního odkazu výše a nevypínejte bezpečnostní ochranu Windows.
+
+Při následné kontrole správce projektu bylo z instalátoru extrahováno 902 souborů, z toho 66 PE souborů (3 EXE, 35 DLL a 28 PYD); u všech 66 byly vypočteny SHA-256. Podpisové řetězce Authenticode byly ověřeny u vybraných komponent Qt, OpenSSL a Node.js; časová razítka také u souborů OpenSSL a Node.js. Jde o dodatečné ověření správcem, **nikoliv o nezávislý audit**. Úplná kontrola zranitelností nativních komponent, přesná shoda LGPL zdrojů a praktická výměna knihoven zůstávají otevřené. Nejde o prokázané porušení licence ani dokončený bezpečnostní audit binárky.
 
 Funkční provoz na Windows 10/11 ověřoval autor, nikoliv nezávislý auditor na vydané binárce. Linux není podporován. Rozhraní O2 se může změnit.
 

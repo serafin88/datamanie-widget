@@ -3,7 +3,8 @@
 ## 1.1.1 — planned security and stability update (unreleased)
 
 - Planned: address independent-audit findings, with priority for Chromium sandboxing and account/session CLI reset safety.
-- Planned: targeted native inventory and LGPL correspondence verification; focused regression tests; CI build automation.
+- Planned: targeted native vulnerability review and LGPL correspondence verification; focused regression tests; CI build automation.
+- Documentation records the maintainer-run post-release inventory and selected Authenticode/timestamp checks of v1.1.0; these checks do not close DEP-02 or LIC-01.
 - No new features. No 1.1.1 security fixes are claimed complete at this stage.
 
 ## 1.1.0 — first public release (24 December 2026)

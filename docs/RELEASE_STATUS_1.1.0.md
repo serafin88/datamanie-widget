@@ -8,7 +8,15 @@ This file is a dated status correction, not a rewrite of the historical test rep
 - Git commit: `40d5c9d04819dcbe11c52c6378067a51e04763d9`; annotated unsigned tag: `v1.1.0`.
 - Installer: `DatamanieWidget-Setup-1.1.0.exe`, 59,647,221 bytes; GitHub API digest `af01b457dac407dbab184c57a7344d9867e5830e346c74f895e4c2ef7725a2a2`.
 - Seven published assets: installer, four Qt/PySide 6.12.1 source archives, `SHA256SUMS.txt`, and `QT-SOURCES-SHA256SUMS.txt`.
-- Release metadata and both reconstructed checksum manifests were consistent in the independent audit. **The downloaded installer and archive bytes were not independently verified.**
+- Release metadata and both reconstructed checksum manifests were consistent in the independent audit. **The downloaded installer and archive bytes were not independently verified by that auditor.**
+
+## Maintainer follow-up verification (2026-12-24; not independent)
+
+After the audit, the maintainer downloaded and ran `innoextract` 1.13.0 against the published installer on a local Linux workstation. The extraction inventory reported 902 files: 3 EXE, 35 DLL and 28 PYD files (66 PE files total). SHA-256 was calculated for all 66 PE files. The maintainer subsequently preserved all 66 values in `docs/V1.1.0_PE_SHA256SUMS.txt` (manifest SHA-256 `583009546c0ad68ec9e105b1c2572109d75a4ac0fb5addb22afe1f5fbf697885`); all 66 entries passed `sha256sum -c` against the extracted files. The main application executable `DatamanieWidget.exe` was identified as x86-64 PE32+. Embedded version evidence included Qt 6.12.1, OpenSSL 3.5.10, Node.js 26.15.1, Mesa 11.2.2 and LLVM 3.6.2.
+
+Selected Authenticode checks using `osslsigncode` reported successful signature verification for Qt6Core.dll, Qt6Gui.dll, Qt6Network.dll, Qt6Widgets.dll, opengl32sw.dll and shiboken6.abi3.dll (Qt Company signing chain); libssl-3.dll and libcrypto-3.dll (Python Software Foundation signing chain); and Playwright's `node.exe` (OpenJS Foundation signing chain). Timestamp signatures and chains were also verified for the two OpenSSL DLLs and `node.exe` using the Microsoft Public RSA Timestamping CA 2020 chain. The Microsoft Identity Verification Root CA 2020 and timestamping CA fingerprints were checked against the recorded reference fingerprints.
+
+These are **maintainer-run local checks**, not independent reproduction or certification. The `osslsigncode` timestamp run used `-ignore-crl`; CRL/OCSP revocation status was not checked. Only selected PE signatures were examined; this does not mean all 66 PE files are signed or trusted. A complete targeted CVE/advisory assessment, full native provenance review, independent installer verification and exact LGPL correspondence/practical replacement remain open. DEP-02 and LIC-01 therefore remain open.
 
 ## Independent static audit
 
