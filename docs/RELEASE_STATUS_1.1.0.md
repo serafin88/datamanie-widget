@@ -1,0 +1,34 @@
+# v1.1.0 — post-release verification addendum (2026-12-24)
+
+This file is a dated status correction, not a rewrite of the historical test reports or an independent certificate.
+
+## Public release facts
+
+- Public release: https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.0 (published 2026-12-24 10:08:07 UTC).
+- Git commit: `40d5c9d04819dcbe11c52c6378067a51e04763d9`; annotated unsigned tag: `v1.1.0`.
+- Installer: `DatamanieWidget-Setup-1.1.0.exe`, 59,647,221 bytes; GitHub API digest `af01b457dac407dbab184c57a7344d9867e5830e346c74f895e4c2ef7725a2a2`.
+- Seven published assets: installer, four Qt/PySide 6.12.1 source archives, `SHA256SUMS.txt`, and `QT-SOURCES-SHA256SUMS.txt`.
+- Release metadata and both reconstructed checksum manifests were consistent in the independent audit. **The downloaded installer and archive bytes were not independently verified.**
+
+## Independent static audit
+
+The independent review of the fixed v1.1.0 source commit on 2026-12-24 rated **CONDITIONAL PASS, 72/100**, with **19 open findings** (0 critical, 1 high, 10 medium, 8 low). It performed partial Python reproductions, not full Windows or release-binary testing.
+
+Priority P0:
+- **SEC-01 (HIGH, open):** Playwright defaults to launching Chromium without an explicitly enabled sandbox. Correct with `chromium_sandbox=True` and independently validate the actual Edge sandbox on Windows (headless and visible). No unsafe fallback.
+- **SEC-02 (MEDIUM, open):** `--setup` and `--clear-credentials` bypass the GUI session-reset barrier. Do not use these CLI paths for account changes; the v1.1.1 plan is to disable them or implement one safe reset transaction.
+- **DEP-02 (MEDIUM, open):** inspect actual installer bytes and inventory native DLL/PYD/EXE files with versions, hashes, licenses and targeted advisories. This is an evidence gap, not evidence of an exploit.
+- **LIC-01 (MEDIUM, open):** verify correspondence of shipped LGPL components to offered sources, installed notices and practical replacement. **No license violation was established.**
+- **DOC-01 (MEDIUM, in progress):** correct public README, changelog, source-status and release information; do not rewrite historical tag or installer.
+
+Other findings, all initially open: SEC-03, SEC-04; CODE-01 through CODE-06; DEP-01; DIST-01, DIST-02; DOC-02, DOC-03; TEST-01. Closure requires a recorded change and adequate testing. The reference Qt 6.12.1 is within the range of CVE-2026-124650; impact in this widget was not reproduced.
+
+## Maintainer verification versus independent proof
+
+The maintainer reported Windows upgrade, diagnostics, autostart, uninstall/reinstall, and runtime checks. Those are useful acceptance observations, **not** tests executed by the independent auditor on the published installer. The independent audit did not execute real O2 accounts, authenticate the compiled installer, enumerate its native contents, or perform a completed LGPL replacement test.
+
+## End-user caution
+
+The v1.1.0 installer is unsigned and has the P0 issues above. Download from the official release, verify SHA-256, never disable Windows Defender or SmartScreen as an installation workaround, and use only the GUI for changing accounts. A checksum does not authenticate the publisher. For higher-security environments, consider waiting for the patched version.
+
+The planned v1.1.1 release is security/stability only. Signing through a zero-cost application to SignPath Foundation is a separate workstream and must not delay essential fixes. There is no claim that these issues are fixed in the existing 1.1.0 binary.
