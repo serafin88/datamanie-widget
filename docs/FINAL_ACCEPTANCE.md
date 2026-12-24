@@ -1,0 +1,7 @@
+# Release acceptance — 2026-12-24
+
+User-reported Windows acceptance: About dialog, corrected installation path, old nested directory absent, working widget after upgrade, diagnostic switching, startup after restart, uninstall with retention and reinstall. VM: outdated and missing x64 runtime rejected; official download and installation followed by working widget. These are user tests, not locally executed Windows tests.
+
+Local checks: 48 automated assertions passed; source scan 578 files, six reviewed findings (test fixtures, scanner pattern and keyring label). Distribution ZIP integrity passed, 1,058 entries; no matching MSVC runtime DLLs, private artifact names or exact workstation user path in UTF-8/UTF-16LE member bytes. This is not a full scan of nested compressed executable contents. Installer SHA256 verified separately. No application or installer code changed.
+
+Publication remains pending: verify and make available corresponding Qt/PySide sources and necessary build scripts/patches; see QT_SOURCES.md. Native advisory review is limited, not a guarantee of absence of vulnerabilities. Original CI logs are not independently required. No claim of comprehensive legal or security certification.

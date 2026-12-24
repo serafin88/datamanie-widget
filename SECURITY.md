@@ -1,0 +1,3 @@
+# Security
+
+Credentials are stored through the OS keyring, not in settings.json. Browser profile and cache may contain private account/session data; do not share them. Do not publish credentials, cookies, HAR files, settings, cache or logs. Diagnostic error output is sanitized, but old logs are not automatically sanitized. Logout removes local credentials and session data; it does not revoke all server sessions. Failed session cleanup blocks loading until recovered. Never bypass login origin checks or add plaintext credential storage. Before publication inspect tracked Git files as well as .gitignore. A public vulnerability reporting contact has not yet been established.

@@ -1,0 +1,4 @@
+# Windows build
+Reference: Python 3.15.3 x64, Edge, Inno Setup 6.7.3. Use a clean dedicated build environment. `build_release.bat` builds both executables and installer, collecting licenses before compilation. `requirements-windows.lock.txt` records reference package versions, not artifact hashes. Keep the shared `_internal` directory intact. Close the widget before building. Run `py test_security.py`, `py test_error_labels.py`, `py test_localization.py`. Review RELEASE_CHECKLIST.md before publishing. Native notices must be supplied in `native-notices/` after review; no automatic download is attempted. Installer output is under `installer-output/`.
+
+The consolidated candidate installs directly into `%LOCALAPPDATA%\Programs\DatamanieWidget` by default. See [RC validation](RC_VALIDATION.md) for the required Windows checks and [LGPL replacement](LGPL_LIBRARY_REPLACEMENT.md) for library replacement instructions.
