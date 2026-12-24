@@ -1,4 +1,5 @@
-# Third-party notices — 1.1.0 release candidate
+# Third-party notices — 1.1.0 public release
+
 The MIT license applies to original project code only. Third-party components retain their own terms. See the installed `licenses/` directory and Playwright's original notices under `_internal/playwright/driver/`.
 
 | Component | Reference version | Terms |
@@ -8,20 +9,18 @@ The MIT license applies to original project code only. Third-party components re
 | OpenSSL | 3.5.10 | Apache-2.0 |
 | Playwright | 1.66.1 | Apache-2.0 |
 | Node.js | 26.15.1 | MIT and bundled third-party notices |
-| Mesa / LLVM | 11.2.2 / 3.6.2 (embedded strings) | Upstream license texts included; Qt signature valid and all eight PE sections match official Qt renderer |
-| Microsoft VC++ runtime | 14.44.35211.0 / 14.51.36247.0 | System prerequisite; standalone runtime DLLs excluded from candidate |
+| Mesa / LLVM | 11.2.2 / 3.6.2 (embedded strings) | Upstream license texts included; maintainer reports signed Qt renderer and matching eight PE section hashes |
+| Microsoft VC++ runtime | 14.44.35211.0 / 14.51.36247.0 | System prerequisite; standalone runtime DLLs are excluded by the reference build |
 | greenlet | 3.5.6 | MIT and PSF-2.0 |
 | keyring and jaraco dependencies, more-itertools | See lock | MIT |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause |
 | PyInstaller | 6.22.3 | GPL with bootloader exception |
 | Community runtime hooks | 2026.11 | Apache-2.0 |
 
-Qt DLLs are separate files in `_internal/PySide6`; users may replace compatible LGPL libraries and debug modifications. No project restriction prohibits this. Corresponding source and build information for the exact shipped Qt/PySide binaries must be made available in compliance with LGPL before public distribution. Upstream entry points: https://download.qt.io/ and https://code.qt.io/cgit/pyside/pyside-setup.git/. These links alone are not a completed source offer.
+Qt libraries are intended to remain separate DLL/PYD/plugin files under `_internal/PySide6`. The application imposes no known runtime check prohibiting compatible library modifications. See [LGPL library replacement](docs/LGPL_LIBRARY_REPLACEMENT.md). Actual end-user replacement has not been tested.
 
-**Publication pending:** verification of completeness and binary correspondence of collected native notices, source availability, installer redistribution review, final binary inventory. This document is not a certification of compliance.
+**Sources are publicly available:** Four Qt/PySide source archives, their checksum manifest and installer checksums were attached to the [v1.1.0 release](https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.0). Their exact correspondence to the actual release DLL/PYD files, any additional required build materials, completeness of installed license notices and effective replacement remain **open under LIC-01**, not a confirmed violation and not yet a completed compliance verification. The released installer bytes and native inventory also remain open under DEP-02.
 
-Upstream license and attribution files collected from eight versioned source archives are included in the installed licenses/native/ directory. This collection includes notices for components not necessarily shipped; it does not establish exact binary provenance.
+Native notices from referenced source archives are collected into `licenses/native/`; their presence alone does not establish exact component provenance. Renderer attribution: https://doc.qt.io/qt-6/qt-attribution-llvmpipe.html (MIT / Boost Software License 1.0; retain applicable LLVM and related notices). See [native provenance](docs/NATIVE_PROVENANCE.md).
 
-Renderer attribution: https://doc.qt.io/qt-6/qt-attribution-llvmpipe.html (MIT and Boost Software License 1.0; retain LLVM and other applicable notices). See docs/NATIVE_PROVENANCE.md.
-
-See `LGPL_LIBRARY_REPLACEMENT.md` for replacement instructions.
+This document describes source/repository evidence, **not an independent examination of the published EXE**.
