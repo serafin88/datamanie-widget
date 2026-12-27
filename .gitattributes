@@ -1,0 +1,20 @@
+# Keep source files consistent across Linux and Windows.
+* text=auto eol=lf
+
+# Preserve existing Windows batch scripts byte-for-byte.
+*.bat -text
+*.cmd -text
+
+# Preserve third-party license and attribution files.
+native-notices/** -text
+licenses/** -text
+
+# Binary assets must never undergo line-ending conversion.
+*.ico binary
+*.png binary
+*.jpg binary
+*.exe binary
+*.dll binary
+*.pyd binary
+*.zip binary
+*.xz binary

@@ -1,27 +1,14 @@
 @echo off
 setlocal
-cd /d "%~dp0"
-title Datamanie Widget 1.1.1 - Windows build
-echo.
-echo Datamanie Widget v1.1.1 - GUI and diagnostic executable build
-where py >nul 2>&1
-if errorlevel 1 goto :fail
-py -m pip install -r requirements-windows.lock.txt
-if errorlevel 1 goto :fail
-py -m PyInstaller --noconfirm --clean DatamanieWidget.spec
-if errorlevel 1 goto :fail
-echo.
-py verify_runtime.py
-if errorlevel 1 goto :fail
-py collect_licenses.py
-if errorlevel 1 goto :fail
-echo BUILD COMPLETE:
-echo dist\DatamanieWidget\DatamanieWidget.exe
-echo dist\DatamanieWidget\DatamanieWidgetDebug.exe
-echo WARNING: Run only one variant at a time.
-if /i not "%~1"=="--no-pause" pause
-exit /b 0
-:fail
-echo BUILD FAILED. Check the output.
-if /i not "%~1"=="--no-pause" pause
-exit /b 1
+cd /d "%~dp0" || exit /b 1
+if "%~1"=="" (
+    echo Usage: build_windows.bat VENV_PYTHON
+    exit /b 2
+)
+if not exist "%~1" (
+    echo Explicit Python interpreter not found.
+    exit /b 2
+)
+set "BUILD_PYTHON=%~1"
+"%BUILD_PYTHON%" -E -s -X utf8 -B "%~dp0build_application.py" %2 %3 %4 %5 %6 %7 %8 %9
+exit /b %errorlevel%

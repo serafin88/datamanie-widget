@@ -40,3 +40,43 @@ The maintainer reported Windows upgrade, diagnostics, autostart, uninstall/reins
 The v1.1.0 installer is unsigned and has the P0 issues above. Download from the official release, verify SHA-256, never disable Windows Defender or SmartScreen as an installation workaround, and use only the GUI for changing accounts. A checksum does not authenticate the publisher. For higher-security environments, consider waiting for the patched version.
 
 The planned v1.1.1 release is security/stability only. Signing through a zero-cost application to SignPath Foundation is a separate workstream and must not delay essential fixes. There is no claim that these issues are fixed in the existing 1.1.0 binary.
+
+
+## Development status update (2026-12-26)
+
+The preceding sections preserve the historical v1.1.0
+release and audit findings as recorded on 2026-12-24.
+
+The published v1.1.0 installer has not been modified.
+Its historical security advisory remains applicable.
+
+For the unreleased v1.1.1 development source, the
+Chromium sandbox and account/session reset findings
+have been remediated and verified by the maintainer.
+
+DEP-02 and LIC-01 have been closed with documented
+limitations for the v1.1.1 development distribution.
+This does not retroactively certify the v1.1.0 binary
+or establish comprehensive LGPL compliance.
+
+DIST-01 has been closed with documented limitations.
+DIST-03 has been closed following prerequisite
+implementation and verification.
+
+DIST-02 has been closed through explicit maintainer
+acceptance of residual distribution risk. Trusted
+digital signing is deferred indefinitely. The earlier
+SignPath proposal is historical: eligibility has not
+been established, no application has been submitted,
+and no signing deadline or target version is committed.
+
+See [current audit evidence](AUDIT.md),
+[known limitations](KNOWN_ISSUES.md) and
+[controlled build instructions](BUILD.md).
+
+The historical independent audit rating of 72/100
+(CONDITIONAL PASS) remains unchanged. No new independent
+audit rating is claimed.
+
+Final packaged application acceptance and publication
+approval for v1.1.1 remain pending.

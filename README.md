@@ -22,6 +22,54 @@ A maintainer-run post-release examination extracted 902 installer files, includi
 
 Windows 10/11 functions were tested by the maintainer; these are not independent release-binary tests. Linux is not supported. The O2 web interface may change.
 
+## Development status: v1.1.1
+
+Version 1.1.1 is an unreleased security and stability update.
+The Chromium sandbox and account/session reset findings have
+been addressed in the development source and verified by the
+maintainer. These changes do not modify the published v1.1.0
+installer.
+
+Native dependency, license and controlled-build verification
+has progressed substantially for v1.1.1. See the audit
+documentation for the recorded evidence and remaining
+limitations. This is not a new independent security audit or
+a comprehensive legal compliance certification.
+
+Final packaged application acceptance and publication
+approval remain pending. No v1.1.1 download is offered here.
+
+## Windows prerequisites for v1.1.1
+
+The installer requires Microsoft Edge stable and Microsoft
+Visual C++ Redistributable x64 version 14.51.36247 or later.
+
+WebView2, Edge Beta, Dev and Canary are not substitutes.
+If Edge is missing, interactive Setup stops and offers the
+[official Microsoft Edge download page](https://www.microsoft.com/edge/download).
+Silent Setup stops without opening a download page.
+
+The installer checks for the browser executable, not its
+health or ability to launch successfully.
+
+## Code signing status
+
+Trusted digital signing of the project-generated application
+executables and installer is deferred indefinitely.
+The maintainer has accepted this residual distribution risk.
+
+Unsigned executables may trigger SmartScreen warnings or
+be rejected by policies requiring trusted publisher signatures.
+SHA-256 checksums and build manifests do not authenticate
+the publisher.
+
+Download only from the official project release channel.
+Do not disable Windows Defender, SmartScreen or other
+security protections as an installation workaround.
+
+See [audit documentation](docs/AUDIT.md) and
+[known limitations](docs/KNOWN_ISSUES.md).
+
 ## Documentation
 
 - [User guide](docs/en/USER_GUIDE.md)

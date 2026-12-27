@@ -1,0 +1,613 @@
+{
+  "distribution": [
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 8122,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 8128,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 10059,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 10065,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 12079,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 12085,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 18060,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "f8754b12c657a94fc8af1c724443be712b87e66cd19e3c771705e8fbbea4931e",
+      "line": 18066,
+      "path": "_internal/playwright/async_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "local user path",
+      "file_sha256": "25ccfd330316c795011c727fbdf4b1ebef6d63eb1f2fa02759c7e45eff94f873",
+      "line": 35588,
+      "path": "_internal/playwright/driver/package/lib/coreBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "local user path",
+      "file_sha256": "25ccfd330316c795011c727fbdf4b1ebef6d63eb1f2fa02759c7e45eff94f873",
+      "line": 53568,
+      "path": "_internal/playwright/driver/package/lib/coreBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "d0b07a4ff700c3033baa6316ac9b4171265432cb9ea57ede47dec1922861a413",
+      "line": 39,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/SKILL.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "d0b07a4ff700c3033baa6316ac9b4171265432cb9ea57ede47dec1922861a413",
+      "line": 441,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/SKILL.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "eac97e0b77e723f8b1d7b64f276f92efa72f74453f45a805352d27ea1853a495",
+      "line": 229,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/running-code.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "227cb426f0f8aa4421917140dcb7631a621b15181584a38cf5b11ababf895b9e",
+      "line": 17,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/session-management.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "71e90f774b5a7d61367f2336940f30be7c5693d43197b63d1154634b99ae5045",
+      "line": 241,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/storage-state.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "b9c5dda349a469b9abf9f10f3787135e6521f433f5743de399a164e14e76f7ce",
+      "line": 27,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/test-generation.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "b9c5dda349a469b9abf9f10f3787135e6521f433f5743de399a164e14e76f7ce",
+      "line": 29,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/test-generation.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "b9c5dda349a469b9abf9f10f3787135e6521f433f5743de399a164e14e76f7ce",
+      "line": 50,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/test-generation.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "b9c5dda349a469b9abf9f10f3787135e6521f433f5743de399a164e14e76f7ce",
+      "line": 122,
+      "path": "_internal/playwright/driver/package/lib/tools/skills/playwright-cli/references/test-generation.md",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 1776,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 2580,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 2704,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 2713,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 2746,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 2755,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 29962,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 29970,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 29974,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30027,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30035,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30039,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30092,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30100,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30104,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30157,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30161,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30165,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 30169,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31118,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31126,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31130,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31183,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31191,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31195,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31248,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31256,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31260,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31313,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31317,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31321,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 31325,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6",
+      "line": 93294,
+      "path": "_internal/playwright/driver/package/lib/utilsBundle.js",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 8078,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 8084,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 10051,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 10057,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 12106,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 12112,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 18229,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    },
+    {
+      "category": "email",
+      "file_sha256": "c25c45abdded07c394eb5d8d3931dce5c7507d8e743494d95d5cd3823cfafabd",
+      "line": 18235,
+      "path": "_internal/playwright/sync_api/_generated.py",
+      "reason": "Exact reference content from pinned Playwright 1.66.1 wheel",
+      "wheel_sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    }
+  ],
+  "schema": 1,
+  "source": [
+    {
+      "category": "local user path",
+      "file_sha256": "f1cb03f1f167d3a06469ac5988deddcc69c078136d4ca4b3333b69429456c525",
+      "line": 8,
+      "path": "audit_privacy.py",
+      "reason": "Scanner pattern definition"
+    },
+    {
+      "category": "possible literal secret",
+      "file_sha256": "5e26b2a62284b832daa158ec84724c585a92f6eb6e5807481a29a3a7b88d3c22",
+      "line": 12,
+      "path": "o2_auth.py",
+      "reason": "Keyring entry identifier, not a credential"
+    },
+    {
+      "category": "email",
+      "file_sha256": "77716e817dc0e03312bcb574a3e14beae6e75648bac83c321330496e5f5fb810",
+      "line": 36,
+      "path": "test_error_labels.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "77716e817dc0e03312bcb574a3e14beae6e75648bac83c321330496e5f5fb810",
+      "line": 36,
+      "path": "test_error_labels.py",
+      "reason": "Sanitization test fixture; actual number origin not independently verified"
+    },
+    {
+      "category": "possible Czech phone",
+      "file_sha256": "77716e817dc0e03312bcb574a3e14beae6e75648bac83c321330496e5f5fb810",
+      "line": 37,
+      "path": "test_error_labels.py",
+      "reason": "Sanitization test fixture; actual number origin not independently verified"
+    },
+    {
+      "category": "email",
+      "file_sha256": "2b5b0329b4f4bb598d467f1de63b6ba0de2087a5307773d9e11c8978635315b8",
+      "line": 1879,
+      "path": "test_request_worker.py",
+      "reason": "Negative URL userinfo security test"
+    },
+    {
+      "category": "email",
+      "file_sha256": "2b5b0329b4f4bb598d467f1de63b6ba0de2087a5307773d9e11c8978635315b8",
+      "line": 1904,
+      "path": "test_request_worker.py",
+      "reason": "Negative URL userinfo security test"
+    },
+    {
+      "category": "email",
+      "file_sha256": "2b5b0329b4f4bb598d467f1de63b6ba0de2087a5307773d9e11c8978635315b8",
+      "line": 1907,
+      "path": "test_request_worker.py",
+      "reason": "Negative URL userinfo security test"
+    },
+    {
+      "category": "email",
+      "file_sha256": "cc4e7d50b0b2cdd3d9e04438108883d69257f6e5396abf95500074bafa09d9d2",
+      "line": 5,
+      "path": "test_security.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 31,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 37,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 46,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 56,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 69,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 74,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "line": 78,
+      "path": "test_session_integration.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "1fa7828d5d142ded8eabecbfb256883cf8e143778078e33907e4d08ad3f792f5",
+      "line": 32,
+      "path": "test_widget_gui.py",
+      "reason": "Reviewed synthetic test context"
+    },
+    {
+      "category": "email",
+      "file_sha256": "24424da01c6c1d1788fb870b1e645c377b6a220e6abf11b02421d064d74fce66",
+      "line": 323,
+      "path": "test_worker_lifecycle.py",
+      "reason": "Reviewed synthetic test context"
+    }
+  ]
+}

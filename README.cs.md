@@ -22,6 +22,55 @@ Při následné kontrole správce projektu bylo z instalátoru extrahováno 902 
 
 Funkční provoz na Windows 10/11 ověřoval autor, nikoliv nezávislý auditor na vydané binárce. Linux není podporován. Rozhraní O2 se může změnit.
 
+## Stav vývoje: v1.1.1
+
+Verze 1.1.1 je dosud nevydaná bezpečnostní a stabilizační
+aktualizace. Nálezy týkající se sandboxu Chromium a resetu
+účtu a relace byly ve vývojovém kódu napraveny a ověřeny
+správcem projektu. Tyto změny neupravují zveřejněný
+instalátor verze 1.1.0.
+
+Ověřování nativních závislostí, licencí a řízeného
+sestavení verze 1.1.1 výrazně pokročilo. Evidenci a zbývající
+omezení popisuje auditní dokumentace. Nejde o nový
+nezávislý bezpečnostní audit ani o komplexní právní
+certifikaci souladu s licencemi.
+
+Finální akceptace zabalené aplikace a schválení vydání
+dosud neproběhly. Verze 1.1.1 zde není nabízena ke stažení.
+
+## Požadavky instalátoru verze 1.1.1
+
+Instalátor vyžaduje stabilní verzi Microsoft Edge a
+Microsoft Visual C++ Redistributable x64 verze 14.51.36247
+nebo novější.
+
+WebView2, Edge Beta, Dev ani Canary nejsou náhradou.
+Pokud Edge chybí, interaktivní instalace se zastaví
+a nabídne [oficiální stránku Microsoft Edge](https://www.microsoft.com/edge/download).
+Tichá instalace se zastaví bez otevření stránky.
+
+Instalátor kontroluje existenci spustitelného souboru
+prohlížeče, nikoliv jeho funkčnost nebo schopnost spuštění.
+
+## Stav digitálního podpisu
+
+Důvěryhodné digitální podepisování spustitelných souborů
+aplikace a instalátoru je odloženo na neurčito.
+Správce projektu toto zbýkající distribuční riziko akceptoval.
+
+Nepodepsané soubory mohou vyvolat upozornění SmartScreen
+nebo být odmítnuty bezpečnostními zásadami vyžadujícími
+důvěryhodný podpis vydavatele. Kontrolní součty SHA-256
+ani manifesty sestavení neověřují totožnost vydavatele.
+
+Stahujte pouze z oficiálních vydání projektu.
+Nevypínejte Windows Defender, SmartScreen ani jiné
+bezpečnostní ochrany kvůli instalaci.
+
+Viz [auditní dokumentace](docs/AUDIT.md) a
+[známá omezení](docs/KNOWN_ISSUES.md).
+
 ## Dokumentace
 
 - [Uživatelský návod](docs/cs/USER_GUIDE.md)

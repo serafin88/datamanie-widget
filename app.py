@@ -6,6 +6,7 @@ browser profile and reads the O2 API from the authenticated web page.
 from __future__ import annotations
 
 import argparse
+from html import escape as html_escape
 import json
 import sys
 from datetime import datetime, timedelta
@@ -16,9 +17,18 @@ import re
 import shutil
 import threading
 from typing import Any
+from error_types import ErrorKind, error_kind
+from data_validation import read_json_object, validate_settings, validate_session_settings, validate_account_data, validate_refresh_session, validate_session_write
+from data_validation import SESSION_BLOCK_REASONS
+from o2_auth import credential_state
 from o2_auth import get_credentials, configure_credentials, clear_credentials, login_automatically, save_credentials
+from request_budget import RequestBudget, RequestCancelled, RequestDeadlineExceeded
+from o2_client import (fetch_account_data, TransientFailureKind, TransientRequestError,
+                       transient_failure_kind, api_transient_failure, combined_transient_failure)
+from o2_parser import _walk_containers, response_shape, parse_data, discover_refs, normalize_phone, phone_numbers, is_datamanie
+from contextlib import contextmanager
 
-from PySide6.QtCore import Qt, QThread, Signal, QTimer, QPoint
+from PySide6.QtCore import Qt, QThread, Signal, QTimer, QPoint, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QActionGroup
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu,
                                QPushButton, QVBoxLayout, QWidget, QGridLayout, QDialog, QFormLayout, QLineEdit, QDialogButtonBox, QMessageBox)
@@ -37,6 +47,14 @@ BUTTON_LABELS = {'Ok': 'OK', 'Save': 'Uložit', 'Cancel': 'Zrušit',
                  'Yes': 'Ano', 'No': 'Ne', 'Close': 'Zavřít'}
 
 
+def safe_tooltip(text: str) -> str:
+    """Render tooltip content as escaped text with explicit line breaks."""
+    if not text:
+        return ""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    escaped = html_escape(normalized, quote=True)
+    return "<qt>" + escaped.replace("\n", "<br>") + "</qt>"
+
 def localize_buttons(box):
     """Translate standard buttons without changing their roles or results."""
     for name, label in BUTTON_LABELS.items():
@@ -48,6 +66,8 @@ def localize_buttons(box):
 def message_box(parent, title, text, icon, buttons=QMessageBox.Ok):
     """Show a localized modal message with a safe default for questions."""
     box = QMessageBox(parent)
+    # Dialog messages are plain text only.
+    box.setTextFormat(Qt.TextFormat.PlainText)
     box.setIcon(icon)
     box.setWindowTitle(title)
     box.setText(text)
@@ -102,58 +122,71 @@ def write_json(path: Path, data: dict) -> None:
     """Write JSON configuration or cached data to disk."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
     tmp.replace(path)
 
 
-def diagnostic(message: str) -> None:
-    """Optional shape-only log, activated with DATAMANIE_DEBUG=1."""
-    if os.environ.get('DATAMANIE_DEBUG') != '1' and not load_json(CONFIG, {}).get('diagnostics_enabled', False):
-        return
-    try:
-        ROOT.mkdir(parents=True, exist_ok=True)
-        with (ROOT / 'diagnostic.log').open('a', encoding='utf-8') as stream:
-            stream.write(datetime.now().isoformat(sep=' ', timespec='seconds') + ' ' + message + '\n')
-    except OSError:
-        pass
-    if os.environ.get('DATAMANIE_CONSOLE') == '1':
+def account_artifacts_present() -> bool:
+    """Treat inaccessible account artifacts as potentially present."""
+    for path in (CACHE, ROOT / "browser-profile"):
         try:
-            print('O2 diagnostics:', message, flush=True)
-        except Exception:
-            pass
+            path.lstat()
+            return True
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+    return False
+
+
+def load_session_settings(demo=False) -> dict:
+    """Load validated settings and preserve the fail-closed session barrier."""
+    data, status = read_json_object(CONFIG)
+    language = initial_language()
+    if demo:
+        return validate_session_settings(data, status, "missing", False, language)
+    result = validate_session_settings(data, status, credential_state(), account_artifacts_present(), language)
+    if result["session_reset_pending"] and status != "invalid":
+        if data.get("session_reset_pending") is not True or data.get("session_block_reason") != result["session_block_reason"]:
+            try:
+                write_json(CONFIG, result)
+            except (OSError, ValueError, TypeError):
+                result["session_block_reason"] = "config_write_failed"
+    return result
+
+from translations import session_block_message
+
+
+def diagnostic(event: LogEvent, **fields) -> None:
+    """Write validated diagnostic events when diagnostics are enabled."""
+    if os.environ.get('DATAMANIE_DEBUG') != '1' and (not validate_settings(*read_json_object(CONFIG))['diagnostics_enabled']):
+        return
+    if event is LogEvent.CRASH:
+        return
+    write_event(ROOT, event, console=os.environ.get("DATAMANIE_CONSOLE") == "1", **fields)
 
 
 # Public-facing errors are short and deliberately avoid request URLs or account data.
 def classify_error(message: str) -> tuple[str, str]:
-    """Return (short UI label, diagnostic category); uncertain cases remain generic."""
-    m = message.lower()
-    if 'nepovolená přihlašovací doména' in m:
-        return 'Nepovolená doména', 'login_origin_blocked'
-    if 'číslo nenalezeno' in m or 'nenalezen balíček datamanie pro nastavené telefonní číslo' in m:
-        return 'Číslo nenalezeno', 'phone_not_found'
-    if 'nenalezen aktivní balíček datamanie' in m or 'datamanie nenalezena' in m:
-        return 'Datamanie nenalezena', 'product_not_found'
-    if 'chybí přihlášení' in m:
-        return 'Chybí přihlášení', 'missing_credentials'
-    if 'přihlášení nebylo potvrzeno' in m:
-        return 'Přihlášení neověřeno', 'login_unconfirmed'
-    if 'přihlášení odmítnuto' in m or 'nesprávné heslo' in m:
-        return 'Chybné přihlášení', 'login_rejected'
-    if '401' in m or 'relace vypršela' in m:
-        return 'Přihlášení vypršelo', 'session_expired'
-    if '403' in m:
-        return 'Přístup zamítnut', 'access_denied'
-    if any(k in m for k in ('internet není dostupný', 'name_not_resolved', 'err_internet_disconnected', 'network is unreachable', 'getaddrinfo failed')):
-        return 'Bez připojení', 'network_offline'
-    if any(k in m for k in ('http 500', 'http 502', 'http 503', 'http 504', 'server o2 neodpovídá')):
-        return 'O₂ nedostupné', 'server_unavailable'
-    if any(k in m for k in ('timeout', 'timed out', 'časový limit')):
-        return 'Časový limit', 'timeout'
-    if any(k in m for k in ('neplatné hodnoty datového', 'json', 'očekávaný datový balíček')):
-        return 'Chyba dat O₂', 'invalid_data'
-    if 'nepodařilo se spustit edge' in m or 'chybí chromium' in m:
-        return 'Chyba prohlížeče', 'browser_error'
-    return 'Jiná chyba', 'other'
+    """Resolve an exact public category token to its fixed UI label."""
+    labels = {
+        'other': 'Jiná chyba',
+        'login_origin_blocked': 'Nepovolená doména',
+        'phone_not_found': 'Číslo nenalezeno',
+        'product_not_found': 'Datamanie nenalezena',
+        'missing_credentials': 'Chybí přihlášení',
+        'login_unconfirmed': 'Přihlášení neověřeno',
+        'login_rejected': 'Chybné přihlášení',
+        'session_expired': 'Přihlášení vypršelo',
+        'access_denied': 'Přístup zamítnut',
+        'network_offline': 'Bez připojení',
+        'server_unavailable': 'O₂ nedostupné',
+        'timeout': 'Časový limit',
+        'invalid_data': 'Chyba dat O₂',
+        'browser_error': 'Chyba prohlížeče',
+    }
+    category = message if type(message) is str and message in labels else ErrorKind.OTHER.value
+    return labels[category], category
 
 
 
@@ -169,13 +202,18 @@ def error_advice(category: str) -> str:
         'network_offline': 'Zkontrolujte připojení k internetu.',
         'server_unavailable': 'Zkuste aktualizaci později.',
         'login_origin_blocked': 'Přihlášení bylo z bezpečnostních důvodů zastaveno.',
-        'browser_error': 'Zkontrolujte instalaci Microsoft Edge.',
+        'browser_error': 'Zkontrolujte instalaci prohlížeče a přístup k jeho profilu.',
     }.get(category, 'Zkuste aktualizaci později nebo otevřete diagnostiku.')
 
 
-def safe_error_detail(message: str) -> str:
-    """Return only a predefined category; never reproduce exception text."""
-    return classify_error(message or '')[1]
+def safe_error_detail(error: object) -> str:
+    """Classify exception objects without inspecting their messages."""
+    if isinstance(error, RequestDeadlineExceeded):
+        return ErrorKind.TIMEOUT.value
+    if isinstance(error, TransientRequestError):
+        kind = error.error_kind
+        return kind.value if type(kind) is ErrorKind else ErrorKind.OTHER.value
+    return error_kind(error).value
 
 
 def number(n: float, decimals: int = 2) -> str:
@@ -183,69 +221,10 @@ def number(n: float, decimals: int = 2) -> str:
     return display_number(n, decimals)
 
 
-def _walk_containers(value, depth=0):
-    """Walk JSON containers; no personal data is logged or persisted."""
-    if depth > 24:
-        return
-    if isinstance(value, dict):
-        yield value
-        for child in value.values():
-            if isinstance(child, (dict, list)):
-                yield from _walk_containers(child, depth + 1)
-    elif isinstance(value, list):
-        for child in value:
-            if isinstance(child, (dict, list)):
-                yield from _walk_containers(child, depth + 1)
 
 
-def response_shape(data: Any) -> str:
-    """Safe diagnostic: schema names and counts only; NEVER values or URLs."""
-    if not isinstance(data, (dict, list)):
-        return 'unexpected response type'
-    nodes = list(_walk_containers(data))
-    names = ('dashboardProducts', 'consumptionInfo',
-             'coreProductConsumptionInfo', 'consumptionBalances',
-             'balances', 'availableAmount', 'billingInfo')
-    counts = {name: sum(name in node for node in nodes) for name in names}
-    top = ','.join(name for name in names if name in data) if isinstance(data, dict) else 'list'
-    return 'root keys=[' + top + '], occurrences=' + str(counts)
 
 
-def parse_data(data: dict[str, Any]) -> dict:
-    """Find data balance anywhere inside O2 JSON, with legacy layouts supported."""
-    if not isinstance(data, dict):
-        raise ValueError('API nevrátilo JSON objekt.')
-    candidates = []
-    billing = None
-    for node in _walk_containers(data):
-        if 'currentOpenBalance' in node and billing is None:
-            billing = node.get('currentOpenBalance')
-        if (node.get('balanceElementType') == 'data'
-                and node.get('balanceElementUOM') == 'kB'
-                and 'grantedAmount' in node and 'availableAmount' in node):
-            candidates.append(node)
-    if not candidates:
-        raise ValueError('O₂ odpověď neobsahuje očekávaný datový balíček.')
-    # For Datamanie only one data balance is expected; favor the 100 GiB allowance.
-    bal = next((v for v in candidates if abs(float(v['grantedAmount']) - 104857600) < 1), candidates[0])
-    total = float(bal['grantedAmount']) / 1048576
-    available = float(bal['availableAmount']) / 1048576
-    if total <= 0 or not 0 <= available <= total:
-        raise ValueError('Neplatné hodnoty datového balíčku.')
-    expiry = bal.get('validTo') or ''
-    if expiry:
-        try:
-            expiry = datetime.fromisoformat(expiry).strftime('%d.%m.%Y')
-        except ValueError:
-            pass
-    return {
-        'total_gb': total,
-        'remaining_gb': available,
-        'credit': billing,
-        'expiry': expiry or '—',
-        'expiry_iso': bal.get('validTo', ''),
-        'updated_at': datetime.now().astimezone().isoformat(timespec='seconds'),
-    }
 
 
 def format_expiry(value: Any) -> str:
@@ -261,49 +240,36 @@ def format_expiry(value: Any) -> str:
         return raw
 
 
-def discover_refs(payload: Any) -> list[str]:
-    """Find service refs in O2's dashboard listing (no raw values are logged)."""
-    refs = []
-    for node in _walk_containers(payload):
-        for field in ('dashboardProductRefNo', 'productRefNo'):
-            ref = node.get(field)
-            if (isinstance(ref, str)
-                    and re.fullmatch(r'O2PRP\.TARIFF\.[0-9]+', ref)
-                    and ref not in refs):
-                refs.append(ref)
-    return refs
 
 
-def normalize_phone(value: str) -> str:
-    """Normalize a Czech mobile number without logging or exposing it."""
-    digits = re.sub(r'\D', '', value or '')
-    if len(digits) == 9:
-        digits = '420' + digits
-    if len(digits) != 12 or not digits.startswith('420'):
-        raise ValueError('Zadej české telefonní číslo (9 číslic nebo +420…).')
-    return digits
 
 
-def phone_numbers(payload: Any) -> set[str]:
-    """Search the API response for subscriber phone identifiers."""
-    found = set()
-    for node in _walk_containers(payload):
-        for field in ('displayIdentifier', 'mainIdentifier', 'msisdn'):
-            raw = node.get(field)
-            if not isinstance(raw, str):
-                continue
-            try:
-                found.add(normalize_phone(raw))
-            except ValueError:
-                pass
-    return found
 
 
-def is_datamanie(payload: Any) -> bool:
-    """Only accept the specific Datamanie 100 GB pack, not another O2 service."""
-    return any(str(node.get('productCode', '')) == '-1900182'
-               or node.get('displayName') == 'Balíček 100 GB dat'
-               for node in _walk_containers(payload))
+
+
+
+
+
+
+from enum import Enum
+from log_manager import LogEvent, write_event, clear_logs, inspect_log
+
+
+
+
+
+
+
+
+def effective_refresh_minutes(base_minutes: int, transient_failures: int) -> int:
+    'Return the bounded automatic refresh interval without changing preferences.'
+    if type(base_minutes) is not int or base_minutes <= 0:
+        raise ValueError('Invalid base refresh interval')
+    if type(transient_failures) is not int or transient_failures < 0:
+        raise ValueError('Invalid transient failure count')
+    multiplier = 2 ** min(transient_failures, 3)
+    return max(base_minutes, min(60, base_minutes * multiplier))
 
 
 class FetchThread(QThread):
@@ -311,313 +277,41 @@ class FetchThread(QThread):
     result = Signal(dict)
     error = Signal(str)
 
-    def __init__(self, dashboard_ref: str, show_browser: bool = False, phone: str = '', parent=None):
+    def __init__(self, dashboard_ref: str, show_browser: bool = False, phone: str = '', parent=None, *, generation: int):
         """Initialize worker request parameters."""
         super().__init__(parent)
         self.dashboard_ref = dashboard_ref
+        self.generation = generation
+        self.transient_failure = None
         self.show_browser = show_browser
         self.phone = phone
 
     def run(self):
-        """Capture O2's own tile response; fall back to a same-origin fetch.
-
-        Debug messages contain only status codes, never cookies, tokens or bodies.
-        """
+        """Own the request budget and publish at most one terminal signal."""
+        self.transient_failure = None
+        budget = RequestBudget(120, self.isInterruptionRequested)
         try:
-            if not get_credentials():
-                raise RuntimeError('Chybí přihlášení')
-            from urllib.parse import urlparse
-            from playwright.sync_api import sync_playwright
-
-            with sync_playwright() as p:
-                ROOT.mkdir(parents=True, exist_ok=True)
-                browser_options = {
-                    'headless': not self.show_browser,
-                    'chromium_sandbox': True,
-                    'viewport': {'width': 1050, 'height': 800},
-                }
-                if sys.platform == 'win32':
-                    browser_options['channel'] = 'msedge'
-                try:
-                    context = p.chromium.launch_persistent_context(
-                        str(ROOT / 'browser-profile'), **browser_options
-                    )
-                except Exception as exc:
-                    if sys.platform == 'win32':
-                        raise RuntimeError('Nepodařilo se spustit Edge: ' + str(exc)) from exc
-                    raise RuntimeError('Chybí Chromium: python -m playwright install chromium') from exc
-                try:
-                    page = context.pages[0] if context.pages else context.new_page()
-                    observed = []
-                    diagnosed_shapes = set()
-                    auto = not self.dashboard_ref or self.dashboard_ref.lower() == 'auto'
-                    selected_ref = None if auto else self.dashboard_ref
-                    candidates = []
-                    api_origin = 'https://api-a-moje.o2.cz'
-                    tile_re = re.compile(r'^/api/bffgw-crm/dashboard-products/(O2PRP\.TARIFF\.[0-9]+)/tile$')
-
-                    def add_candidate(ref):
-                        """Collect unique subscription references in discovery order."""
-                        if ref not in candidates:
-                            candidates.append(ref)
-
-                    def endpoint_for(ref):
-                        """Construct the tile endpoint for a subscription reference."""
-                        path = '/api/bffgw-crm/dashboard-products/' + ref + '/tile'
-                        return (api_origin + path
-                                + '?channel=PWSC&customerMasterSource=O2PRP&forceCheck=false')
-
-                    def observe_response(response):
-                        """Inspect matching O2 responses and collect candidate subscription data."""
-                        try:
-                            parsed = urlparse(response.url)
-                            if parsed.hostname != 'api-a-moje.o2.cz' or response.status != 200:
-                                return
-                            match = tile_re.fullmatch(parsed.path)
-                            if match:
-                                ref = match.group(1)
-                                if selected_ref and ref != selected_ref:
-                                    return
-                                payload = response.json()
-                                add_candidate(ref)
-                                observed.append((ref, payload))
-                                if response_shape(payload) not in diagnosed_shapes:
-                                    shape = response_shape(payload)
-                                    diagnosed_shapes.add(shape)
-                                    diagnostic('web response: ' + shape)
-                            elif parsed.path.rstrip('/') == '/api/bffgw-crm/dashboard-products':
-                                for ref in discover_refs(response.json()):
-                                    add_candidate(ref)
-                        except Exception as exc:
-                            diagnostic('API response could not be processed')
-
-                    context.on('response', observe_response)
-                    page.goto('https://pwsc-a-moje.o2.cz/',
-                              wait_until='domcontentloaded', timeout=45000)
-
-                    def parse_candidate(payload, ref):
-                        """Validate the tariff and optional phone filter before parsing data."""
-                        if auto and not is_datamanie(payload):
-                            return None
-                        if self.phone:
-                            numbers = phone_numbers(payload)
-                            # A matched number is required: don't silently pick another SIM.
-                            if self.phone not in numbers:
-                                return None
-                        values = parse_data(payload)
-                        values['dashboard_ref'] = ref
-                        if self.phone:
-                            values['phone'] = self.phone
-                        return values
-
-                    def from_observed():
-                        """Try the most recently observed matching responses first."""
-                        for ref, payload in reversed(observed):
-                            try:
-                                value = parse_candidate(payload, ref)
-                                if value:
-                                    return value
-                            except (ValueError, KeyError, TypeError):
-                                continue
-                        return None
-
-                    def direct_fetch(ref):
-                        """Fetch a tile in the browser session, retrying navigation interruptions."""
-                        url = endpoint_for(ref)
-                        for retry in range(3):
-                            try:
-                                if urlparse(page.url).hostname != 'pwsc-a-moje.o2.cz':
-                                    return {'status': 0, 'error': 'mimo samoobsluhu'}
-                                return page.evaluate("""async (url) => {
-                                    try {
-                                        const r = await fetch(url, {credentials: 'include'});
-                                        if (!r.ok) return {status:r.status};
-                                        return {status:r.status, data:await r.json()};
-                                    } catch (e) { return {status:0, error:String(e)}; }
-                                }""", url)
-                            except Exception as exc:
-                                message = str(exc)
-                                if ('Execution context was destroyed' not in message
-                                        and 'Cannot find context with specified id' not in message
-                                        and 'navigation' not in message.lower()):
-                                    raise
-                                if retry == 2:
-                                    return {'status': 0, 'error': 'stránka se přesměrovává'}
-                                try:
-                                    page.wait_for_load_state('domcontentloaded', timeout=5000)
-                                    page.wait_for_timeout(900)
-                                except Exception:
-                                    pass
-                        return {'status': 0, 'error': 'stránka se přesměrovává'}
-
-                    def check_data():
-                        """Prefer observed data, then query candidate tile endpoints."""
-                        hit = from_observed()
-                        if hit:
-                            return hit, 'odpověď webu'
-                        refs = [selected_ref] if selected_ref else candidates[:]
-                        statuses = []
-                        for ref in refs:
-                            response = direct_fetch(ref)
-                            statuses.append(response.get('status'))
-                            if response.get('status') == 200:
-                                try:
-                                    hit = parse_candidate(response['data'], ref)
-                                    if hit:
-                                        return hit, 'přímý dotaz'
-                                except (ValueError, KeyError, TypeError):
-                                    shape = response_shape(response.get('data'))
-                                    if shape not in diagnosed_shapes:
-                                        diagnosed_shapes.add(shape)
-                                        diagnostic('direct response: ' + shape)
-                        if not statuses:
-                            return None, 'Jiná chyba: API zatím neposkytlo žádný identifikátor služby'
-                        if 401 in statuses:
-                            return None, 'HTTP 401: relace vypršela'
-                        if 403 in statuses:
-                            return None, 'HTTP 403: přístup zamítnut'
-                        if any(x in (500, 502, 503, 504) for x in statuses):
-                            return None, 'HTTP 503: server O2 neodpovídá'
-                        if any(x == 0 for x in statuses):
-                            return None, 'Časový limit nebo chyba komunikace s API'
-                        return None, ('Číslo nenalezeno: nenalezen balíček Datamanie pro nastavené telefonní číslo' if self.phone else 'Datamanie nenalezena: nenalezen aktivní balíček Datamanie 100 GB')
-
-                    # Give the dashboard a moment to initialize its own API requests.
-                    try:
-                        page.wait_for_url('**/dashboard**', timeout=7000)
-                    except Exception:
-                        pass
-                    page.wait_for_timeout(1800)
-                    values = from_observed()
-                    if values:
-                        self.result.emit(values)
-                        return
-
-                    values, _ = check_data()
-                    if values:
-                        self.result.emit(values)
-                        return
-
-                    # Dashboard can be logged in even when an early fetch returns 401.
-                    # Let the real application issue its tile request before login.
-                    if urlparse(page.url).hostname == 'pwsc-a-moje.o2.cz':
-                        try:
-                            tile = page.get_by_text('DATAMANIE', exact=True).first
-                            if tile.is_visible(timeout=2500):
-                                tile.click(timeout=5000)
-                                page.wait_for_timeout(2500)
-                                values = from_observed()
-                                if values:
-                                    self.result.emit(values)
-                                    return
-                                values, _ = check_data()
-                                if values:
-                                    self.result.emit(values)
-                                    return
-                        except Exception:
-                            pass
-
-                    # If not authenticated, sign in with locally stored credentials.
-                    if urlparse(page.url).hostname == 'pwsc-a-moje.o2.cz':
-                        for selector in ('a:has-text("Přihlásit")', 'button:has-text("Přihlásit")'):
-                            link = page.locator(selector)
-                            if link.count() and link.first.is_visible():
-                                link.first.click(timeout=5000)
-                                break
-                    # If the account is visibly signed in, do not attempt to
-                    # type a password into a dashboard with no login form.
-                    dashboard_signed_in = False
-                    if urlparse(page.url).hostname == 'pwsc-a-moje.o2.cz':
-                        try:
-                            dashboard_signed_in = page.get_by_text('Moje služby', exact=True).first.is_visible(timeout=1500)
-                        except Exception:
-                            pass
-                    creds = get_credentials()
-                    if not creds and not dashboard_signed_in:
-                        raise RuntimeError('Chybí přihlášení: nastavte přihlašovací údaje ve widgetu')
-                    if not dashboard_signed_in:
-                        if not login_automatically(page, creds):
-                            raise RuntimeError('Nepodařilo se vyplnit přihlašovací formulář.')
-                        # Classify a wrong password only when the login page explicitly says so.
-                        try:
-                            rejection = page.get_by_text(re.compile(r'nesprávn.{0,15}(heslo|údaje)|chybné (heslo|přihlášení)', re.I)).first
-                            if rejection.is_visible(timeout=1200):
-                                raise RuntimeError('Přihlášení odmítnuto: nesprávné heslo nebo přihlašovací údaje')
-                        except RuntimeError:
-                            raise
-                        except Exception:
-                            pass
-
-                    # Confirm login against visible O2 error text. Playwright
-                    # selectors use semantics and text, never screen coordinates.
-                    # Only report invalid credentials when the website actually
-                    # shows a rejection; otherwise use an uncertain category.
-                    if not dashboard_signed_in:
-                        login_error_re = re.compile(
-                            r'(nesprávn.{0,45}(heslo|přihlašovac|údaj)|'
-                            r'chybné?\s+(heslo|přihlášen|údaj)|'
-                            r'neplatné?\s+(heslo|přihlašovac|údaj)|'
-                            r'nesouhlasí\s+(e-mail|heslo)|'
-                            r'zkuste\s+to\s+znovu)', re.I)
-                        for _login_poll in range(12):
-                            try:
-                                if page.get_by_text(login_error_re).first.is_visible(timeout=350):
-                                    raise RuntimeError('Přihlášení odmítnuto: nesprávné heslo nebo přihlašovací údaje')
-                                # Check dashboard only for early exit, never infer
-                                # successful login solely from a redirect.
-                                if urlparse(page.url).hostname == 'pwsc-a-moje.o2.cz':
-                                    break
-                                page.wait_for_timeout(650)
-                            except RuntimeError:
-                                raise
-                            except Exception:
-                                pass
-
-                    # O2 may still be redirecting/initializing after login.
-                    try:
-                        page.wait_for_url('**/dashboard**', timeout=20000)
-                    except Exception:
-                        pass
-                    if urlparse(page.url).hostname != 'pwsc-a-moje.o2.cz':
-                        page.goto('https://pwsc-a-moje.o2.cz/dashboard',
-                                  wait_until='domcontentloaded', timeout=45000)
-                    page.wait_for_timeout(2500)
-
-                    # Click the Datamanie card if necessary: it opens the service
-                    # detail and can trigger a new tile request, but changes nothing.
-                    if not from_observed():
-                        try:
-                            service = page.get_by_text('DATAMANIE', exact=True).first
-                            if service.is_visible(timeout=2000):
-                                service.click(timeout=5000)
-                                page.wait_for_timeout(2000)
-                        except Exception:
-                            pass
-
-                    # Do not mislabel an unsuccessful sign-in as 'missing API
-                    # identifier'. Verify that the application reached the
-                    # dashboard, or allow a valid API response captured above.
-                    if not dashboard_signed_in and urlparse(page.url).hostname != 'pwsc-a-moje.o2.cz':
-                        raise RuntimeError('Přihlášení nebylo potvrzeno; formulář nebo relace O₂ nereaguje')
-
-                    last = 'žádná odpověď'
-                    for attempt in range(8):
-                        if self.isInterruptionRequested():
-                            return
-                        values, last = check_data()
-                        if values:
-                            self.result.emit(values)
-                            return
-                        diagnostic(f'attempt {attempt+1}/8, status {safe_error_detail(last)}')
-                        if ('HTTP 403' in last or 'Jiná chyba: API zatím' in last
-                                or 'Číslo nenalezeno' in last or 'Datamanie nenalezena' in last):
-                            break
-                        page.wait_for_timeout(1800)
-                    raise RuntimeError('API nevrátilo data (poslední stav: ' + last + ')')
-                finally:
-                    context.close()
+            budget.checkpoint()
+            values = self._fetch(budget)
+            budget.checkpoint()
+        except RequestCancelled:
+            return
+        except RequestDeadlineExceeded:
+            if not self.isInterruptionRequested():
+                self.transient_failure = TransientFailureKind.DEADLINE
+                self.error.emit(ErrorKind.TIMEOUT.value)
         except Exception as exc:
-            self.error.emit(str(exc))
+            if not self.isInterruptionRequested():
+                self.transient_failure = transient_failure_kind(exc)
+                self.error.emit(safe_error_detail(exc))
+        else:
+            self.result.emit(values)
+
+    def _fetch(self, budget: RequestBudget) -> dict:
+        return fetch_account_data(budget, dashboard_ref=self.dashboard_ref,
+                                  phone=self.phone, show_browser=self.show_browser,
+                                  root=ROOT, diagnostic=diagnostic,
+                                  safe_error_detail=safe_error_detail)
 
 class ProgressTrack(QFrame):
     """Notify the widget when the track receives its final layout geometry."""
@@ -636,39 +330,37 @@ class Widget(QWidget):
         super().__init__()
         self.demo = demo
         self.show_browser = show_browser
-        self.settings = load_json(CONFIG, {'dashboard_ref': 'auto', 'phone': '', 'x': None, 'y': None, 'theme': 'light'})
-        self.language = self.settings.get('language', initial_language())
-        if self.language not in ('cs', 'en'):
-            self.language = 'cs'
+        self.settings = load_session_settings(demo)
+        self.language = self.settings["language"]
         set_language(self.language)
-        self.interval = self.settings.get('refresh_minutes', 15)
-        if type(self.interval) is not int or self.interval not in (5, 10, 15, 30, 60):
-            self.interval = 15
-        self.configured = demo or bool(get_credentials())
-        self.blocked = bool(self.settings.get('session_reset_pending', False))
-        self.theme = self.settings.get('theme', 'light')
-        if self.theme not in ('light', 'dark'):
-            self.theme = 'light'
+        self.interval = self.settings["refresh_minutes"]
+        self._transient_failures = 0
+        self.blocked = not demo and self.settings["session_reset_pending"]
+        self.configured = demo or (not self.blocked and bool(get_credentials()))
+        self.theme = self.settings["theme"]
         self._labels = []
-        self.scale = self.settings.get("widget_scale", 100)
-        if self.scale not in (50, 75, 100, 125, 150, 175, 200):
-            self.scale = 100
+        self.scale = self.settings["widget_scale"]
         self.fetching = False
-        self.paused = bool(self.settings.get('paused', False))
+        self.paused = self.settings["paused"]
         self.last_error = False
-        self.error_label = ''
-        self.values = ({'remaining_gb': 80.25, 'total_gb': 100, 'credit': 408,
-                        'expiry': '20.11.2026', 'updated_at': None}
-                       if demo else load_json(CACHE, {}))
-        if not self.configured or self.blocked:
-            self.values = {}
-        cache_ref = self.values.get('dashboard_ref')
-        configured_ref = self.settings.get('dashboard_ref', 'auto')
-        if cache_ref and configured_ref not in ('auto', cache_ref):
-            self.values = {}
-        if self.settings.get('phone') and self.values.get('phone') != self.settings.get('phone'):
-            self.values = {}
+        self.error_label = ""
+        self.values = {}
+        if demo:
+            self.values = dict(remaining_gb=80.25, total_gb=100, credit=408, expiry="20.11.2026", updated_at=None)
+        elif self.configured and not self.blocked:
+            cached, cache_status = read_json_object(CACHE)
+            if cache_status == "ok":
+                self.values = validate_account_data(cached)
+            if self.values:
+                cache_ref = self.values["dashboard_ref"]
+                configured_ref = self.settings["dashboard_ref"]
+                if configured_ref not in ("auto", cache_ref) or self.values.get("phone", "") != self.settings["phone"]:
+                    self.values = {}
         self.fetcher = None
+        # Track request validity independently of worker execution.
+        self._fetch_generation = 0
+        self._refresh_pending = False
+        self._closing = False
         self.drag_start = None
         self.setWindowTitle(APP_NAME)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool)
@@ -682,7 +374,7 @@ class Widget(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         if self.configured and not self.blocked and not self.paused and not demo:
-            self.timer.start(self.interval * 60 * 1000)
+            self._restart_refresh_timer()
         self.age_timer = QTimer(self)
         self.age_timer.timeout.connect(self.update_status)
         self.age_timer.start(60 * 1000)
@@ -711,9 +403,11 @@ class Widget(QWidget):
 
     def _poll_dpi(self):
         """Detect DPI transitions and debounce the Windows rendering workaround."""
+        if self._closing:
+            return
         current = self._dpi_signature()
         if current != self._dpi_last:
-            diagnostic(f'DPI transition old={self._dpi_last} new={current}')
+            diagnostic(LogEvent.DPI_TRANSITION, old=self._dpi_last, new=current)
             previous = self._dpi_last
             self._dpi_last = current
             if sys.platform == "win32" and previous is not None and current is not None and previous[:2] != current[:2]:
@@ -725,9 +419,13 @@ class Widget(QWidget):
         A distinct temporary size is intentional: repainting or rebuilding at
         the same size did not reliably repair clipping. Keep both transitions
         and the debounce delay unless dynamic DPI regression tests pass.
+        The temporary 90% scale is outside the selectable user scale steps.
+        It is distinct from the selected scale and is not a user preference.
         Neither temporary size nor position is persisted by this operation.
         See docs/DPI_WORKAROUND.md for the investigation and validation.
         """
+        if self._closing:
+            return
         if not self.isVisible():
             return
         if self.drag_start is not None or QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
@@ -735,7 +433,7 @@ class Widget(QWidget):
             return
         selected = self.scale
         position = self.pos()
-        diagnostic(f'DPI workaround start scale={selected}')
+        diagnostic(LogEvent.DPI_START, scale=selected)
         try:
             self.set_scale(90, force=True)
         finally:
@@ -743,7 +441,7 @@ class Widget(QWidget):
             self.move(position)
             self.keep_on_screen()
             self.update()
-        diagnostic(f'DPI workaround end scale={self.scale}')
+        diagnostic(LogEvent.DPI_END, scale=self.scale)
 
     def px(self, value):
         """Scale logical pixels; Qt handles system DPI independently."""
@@ -763,6 +461,8 @@ class Widget(QWidget):
         A forced DPI refresh preserves the selected scale and avoids writing
         settings merely because the operating system changed its DPI.
         """
+        if self._closing:
+            return
         if value == self.scale and not force:
             return
         self.scale = value
@@ -790,7 +490,7 @@ class Widget(QWidget):
         self.keep_on_screen()
         if not force:
             self.settings.update({'x': self.x(), 'y': self.y()})
-            write_json(CONFIG, self.settings)
+            self.persist_preferences()
 
 
     def paintEvent(self, event):
@@ -816,11 +516,14 @@ class Widget(QWidget):
         if self.drag_start is not None:
             self.drag_start = None
             self.settings.update({'x': self.x(), 'y': self.y()})
-            write_json(CONFIG, self.settings)
+            self.persist_preferences()
 
     def label(self, s='', size=12, color=TEXT, bold=False):
         """Create a label using the current widget scale."""
-        l = QLabel(s)
+        l = QLabel()
+        # Widget labels never interpret input as rich text.
+        l.setTextFormat(Qt.TextFormat.PlainText)
+        l.setText(s)
         f = QFont('Segoe UI' if sys.platform == 'win32' else 'DejaVu Sans')
         f.setPointSizeF(size * self.scale / 100)
         f.setBold(bold)
@@ -849,7 +552,8 @@ class Widget(QWidget):
         amount.setSpacing(max(1, self.px(3)))
         self.remaining = self.label('— GB', 19, TEXT, True)
         amount.addWidget(self.remaining)
-        amount.addWidget(self.label('/ 100 GB', 9, MUTED))
+        self.total = self.label('/ — GB', 9, MUTED)
+        amount.addWidget(self.total)
         amount.addStretch()
         root.addLayout(amount)
         root.addSpacing(max(1, self.px(9)))
@@ -878,7 +582,7 @@ class Widget(QWidget):
         root.addSpacing(max(1, self.px(12)))
         # Two shared rows align the values on the same baseline.
         # Both heading and date share the right edge of the available area;
-        # no fixed positions, no wrapping, and the widget stays 280x250.
+        # no fixed positions or wrapping; 280x250 is the 100% base size.
         columns = QGridLayout()
         columns.setContentsMargins(0, 0, 0, 0)
         columns.setHorizontalSpacing(0)
@@ -890,7 +594,7 @@ class Widget(QWidget):
         self.credit = self.label(display_credit(None), 12, TEXT, True)
         self.expiry = self.label('—', 12, TEXT, True)
         self.expiry.setWordWrap(False)
-        self.expiry.setMinimumWidth(max(1, self.px(107)))  # DD.MM.YYYY, prevent clipped November
+        self.expiry.setMinimumWidth(max(1, self.px(107)))  # Reserve date width in both languages.
         for label in (credit_title, self.credit):
             label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         for label in (date_title, self.expiry):
@@ -942,7 +646,7 @@ class Widget(QWidget):
         self.fill.setStyleSheet(self.scaled_style(f'background:{BLUE}; border-radius:5px;'))
         self.divider.setStyleSheet('background:#3b424e;' if self.theme == 'dark' else 'background:#e8e8e8;')
         self.settings_button.setStyleSheet(self.scaled_style('QPushButton {border:0;background:transparent;color:%s;font-size:17px;}' % muted))
-        self.setToolTip('Datamanie Widget')
+        self.setToolTip(safe_tooltip('Datamanie Widget'))
         self.update_status()
         self.update()
 
@@ -952,7 +656,7 @@ class Widget(QWidget):
             return
         self.theme = name
         self.settings['theme'] = name
-        write_json(CONFIG, self.settings)
+        self.persist_preferences()
         self.apply_theme()
 
     def resizeEvent(self, event):
@@ -979,7 +683,7 @@ class Widget(QWidget):
             if ts.tzinfo is None:
                 ts = ts.astimezone()
             return datetime.now().astimezone() - ts
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError, OSError):
             return None
 
     def expired_period(self):
@@ -991,20 +695,23 @@ class Widget(QWidget):
             # Older saved data contains only the formatted day; its exact
             # expiry instant is unknown, so conservatively flag on the next day.
             try:
-                old = datetime.strptime(self.values.get('expiry', '').replace(' ', ''), '%d.%m.%Y').date()
+                legacy = self.values.get('expiry', '')
+                if not isinstance(legacy, str):
+                    return False
+                old = datetime.strptime(legacy.replace(' ', ''), '%d.%m.%Y').date()
                 return datetime.now().date() > old
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, OverflowError, OSError):
                 return False
         try:
             end = datetime.fromisoformat(iso)
             return datetime.now(end.tzinfo) >= end if end.tzinfo else datetime.now() >= end
-        except ValueError:
+        except (ValueError, TypeError, OverflowError, OSError):
             return False
 
     def daily_average(self):
-        # The 100GB Datamanie allowance lasts 30 days; calculate the
-        # average from the beginning of the active 30-day period.
-        """Calculate average daily usage from the package period."""
+        'Calculate finite average daily usage from the active package period.'
+        from math import isfinite
+        # Assume a 30-day allowance period for the calculation.
         try:
             end = datetime.fromisoformat(self.values['expiry_iso'])
             now = datetime.now(end.tzinfo) if end.tzinfo else datetime.now()
@@ -1012,9 +719,28 @@ class Widget(QWidget):
             if not 0 < elapsed <= 30.1 or self.expired_period():
                 return None
             used = float(self.values['total_gb']) - float(self.values['remaining_gb'])
-            return max(0, used / elapsed)
-        except (KeyError, ValueError, TypeError, ZeroDivisionError):
+            average = max(0, used / elapsed)
+            # Finite inputs can still produce an infinite quotient.
+            return average if isfinite(average) else None
+        except (KeyError, ValueError, TypeError, ZeroDivisionError, OverflowError, OSError):
             return None
+
+    def block_details(self):
+        return session_block_message(self.settings.get('session_block_reason'))
+
+    def show_session_block_warning(self):
+        if self.demo or not self.blocked:
+            return
+        label, hint = self.block_details()
+        show_warning(self, tr('● Relace blokována'), label + chr(10)*2 + hint)
+
+    def is_data_stale(self):
+        'Evaluate data freshness using a single age measurement.'
+        if self.expired_period():
+            return True
+        age = self.data_age()
+        # Future timestamps cannot establish reliable data freshness.
+        return age is None or age < timedelta(0) or age > timedelta(minutes=2 * self.interval)
 
     def update_status(self):
         """Refresh the visible status using current state and data age."""
@@ -1034,23 +760,51 @@ class Widget(QWidget):
             message, bg, fg = '● ' + (tr(self.error_label) if self.error_label else tr('Chyba')), '#ffe4df', '#9b3026'
         elif not self.values:
             message, bg, fg = tr('● Bez dat'), '#ffe4df', '#9b3026'
-        elif self.expired_period() or self.data_age() is None or self.data_age() > timedelta(minutes=2 * self.interval):
+        elif self.is_data_stale():
             message, bg, fg = tr('● Neaktuální'), '#ffe4df', '#9b3026'
         else:
             message, bg, fg = tr('● Aktuální'), '#d9f5e4', '#14733e'
-        self.status.setToolTip(message)
+        if self.blocked and not self.demo:
+            label, hint = self.block_details()
+            self.status.setToolTip(safe_tooltip(chr(10).join((message, label, hint))))
+        else:
+            self.status.setToolTip(safe_tooltip(message))
         available = max(1, self.width() - self.px(164))
         self.status.setText(self.status.fontMetrics().elidedText(message, Qt.ElideRight, available))
         self.status.setStyleSheet(self.scaled_style(f'background:{bg};border-radius:11px;color:{fg};padding:4px 7px;'))
 
+    def update_allowance_labels(self, available=None, total=None):
+        'Fit allowance labels into the available width without losing full values.'
+        remaining_text = number(available) + ' GB' if available is not None else '— GB'
+        total_text = '/ ' + (number(total) if total is not None else '—') + ' GB'
+        # Match the amount row margins and spacing at the current scale.
+        budget = max(1, self.width() - self.px(28) - 2 * max(1, self.px(3)))
+        remaining_width = self.remaining.fontMetrics().horizontalAdvance(remaining_text)
+        total_width = self.total.fontMetrics().horizontalAdvance(total_text)
+        # Reserve space for the smaller total label while sharing excess width.
+        total_limit = min(total_width, max(1, budget // 3))
+        remaining_limit = max(1, budget - total_limit)
+        if remaining_width < remaining_limit:
+            total_limit = max(1, budget - remaining_width)
+        for label, full_text, limit in ((self.remaining, remaining_text, remaining_limit), (self.total, total_text, total_limit)):
+            shown = label.fontMetrics().elidedText(full_text, Qt.ElideRight, limit)
+            label.setText(shown)
+            label.setToolTip(safe_tooltip(full_text if shown != full_text else str()))
+
     def update_values(self):
         """Render current values and status without initiating network requests."""
-        if self.values:
+        # Clear derived presentation state before rendering current values.
+        self.footer_info.setToolTip(safe_tooltip(str()))
+        if getattr(self, '_block_tooltip_active', False):
+            self.updated.setToolTip(safe_tooltip(str()))
+            self._block_tooltip_active = False
+        if self.values and (self.demo or not self.blocked):
             total = float(self.values.get('total_gb', 100))
             avail = float(self.values.get('remaining_gb', 0))
-            self.remaining.setText(f'{number(avail)} GB')
+            self.update_allowance_labels(avail, total)
             self.spent.setText((tr('Spotřebováno ') + str(number(max(0, total - avail))) + ' GB'))
-            self.percent.setText((display_percent(100 * avail / total) + tr(' zbývá')))
+            # Divide first to avoid overflow for large finite allowances.
+            self.percent.setText((display_percent(100 * (avail / total)) + tr(' zbývá')))
             credit = self.values.get('credit')
             self.credit.setText(display_credit(credit))
             self.expiry.setText(format_expiry(self.values.get('expiry', '—')))
@@ -1058,7 +812,7 @@ class Widget(QWidget):
             avg = self.daily_average()
             if avg is not None and not self.demo:
                 self.footer_info.setText(('⟳ ' + str(self.interval) + ' min  ·  Ø ' + str(number(avg, 2)) + tr(' GB/den')))
-                self.footer_info.setToolTip(tr('Průměrná denní spotřeba od začátku aktuálního 30denního období.'))
+                self.footer_info.setToolTip(safe_tooltip(tr('Průměrná denní spotřeba od začátku aktuálního 30denního období.')))
             else:
                 self.footer_info.setText((tr('⟳ Aktualizace každých ') + str(self.interval) + ' min'))
             at = self.values.get('updated_at')
@@ -1072,57 +826,194 @@ class Widget(QWidget):
             if self.expired_period():
                 self.updated.setText(tr('Pozor: může jít o předchozí balíček'))
         else:
-            self.remaining.setText('— GB')
+            self.update_allowance_labels()
             self.credit.setText(display_credit(None))
             self.expiry.setText('—')
             self.spent.setText('')
             self.percent.setText('')
             self.update_bar()
-            self.updated.setText(tr('Dokončete odhlášení') if self.blocked else tr('Nastavte e-mail a heslo') if not self.configured else tr('Zatím nemáme žádná data z O₂'))
+            if self.blocked and not self.demo:
+                label, hint = self.block_details()
+                self.updated.setText(label)
+                self.updated.setToolTip(safe_tooltip(chr(10).join((label, hint))))
+                self._block_tooltip_active = True
+            else:
+                self.updated.setText(tr('Nastavte e-mail a heslo') if not self.configured else tr('Zatím nemáme žádná data z O₂'))
             self.footer_info.setText((tr('⟳ Aktualizace každých ') + str(self.interval) + ' min'))
         self.update_status()
 
+    def activate_session_block(self, reason, status):
+        'Activate a fail-closed account barrier and hide previously loaded data.'
+        if self.demo or self.blocked:
+            return
+        # Invalidate outstanding callbacks and cancel deferred refresh before blocking.
+        self._invalidate_fetch_generation()
+        self._refresh_pending = False
+        self.blocked = True
+        self.configured = False
+        self.timer.stop()
+        self._reset_refresh_backoff()
+        self.fetching = False
+        self.values = {}
+        self.last_error = False
+        self.error_label = str()
+        self.settings.update(session_reset_pending=True, session_block_reason=reason)
+        if self.fetcher is not None and self.fetcher.isRunning():
+            self.fetcher.requestInterruption()
+        # Preserve external settings without adopting them into the active session.
+        if status in ('ok', 'missing'):
+            try:
+                saved, current_status = read_json_object(CONFIG)
+                if current_status in ('ok', 'missing'):
+                    candidate = dict(saved if current_status == 'ok' else self.settings)
+                    previous = candidate.get('session_block_reason')
+                    if candidate.get('session_reset_pending') is True and isinstance(previous, str) and previous in SESSION_BLOCK_REASONS:
+                        self.settings['session_block_reason'] = previous
+                    candidate.update(session_reset_pending=True, session_block_reason=self.settings['session_block_reason'])
+                    write_json(CONFIG, candidate)
+            except (OSError, ValueError, TypeError):
+                self.settings['session_block_reason'] = 'config_write_failed'
+        diagnostic(LogEvent.SESSION_VALIDATION_FAILED)
+        self.update_values()
+        self.show_session_block_warning()
+
+
+    def check_session_before_refresh(self):
+        'Revalidate the account state before allowing another refresh.'
+        if self.demo or self.blocked:
+            return False
+        saved, status = read_json_object(CONFIG)
+        state, reason = validate_refresh_session(self.settings, saved, status, credential_state(), account_artifacts_present())
+        if state == 'ready':
+            self.configured = True
+            return True
+        if state == 'blocked':
+            self.activate_session_block(reason, status)
+            return False
+        # A clean unconfigured account needs no persistent reset barrier.
+        self.timer.stop()
+        self.configured = False
+        self.fetching = False
+        self.values = {}
+        self.last_error = False
+        self.error_label = str()
+        self.update_values()
+        return False
+
+    def _next_fetch_generation(self):
+        'Allocate a new request generation on the GUI thread.'
+        self._fetch_generation += 1
+        return self._fetch_generation
+
+    def _invalidate_fetch_generation(self):
+        'Invalidate outstanding request callbacks before cancellation.'
+        self._fetch_generation += 1
+
+    def _is_current_fetch(self, worker, generation):
+        'Accept callbacks only from the current valid worker generation.'
+        return (not self._closing and worker is not None
+                and worker is self.fetcher
+                and generation == self._fetch_generation)
+
+    def _restart_refresh_timer(self):
+        'Schedule the effective interval only while automatic refresh is allowed.'
+        if self._closing or self.demo or self.blocked or self.paused or not self.configured:
+            return
+        minutes = effective_refresh_minutes(self.interval, self._transient_failures)
+        self.timer.start(minutes * 60 * 1000)
+
+    def _reset_refresh_backoff(self):
+        'Clear temporary backoff without changing persisted preferences.'
+        self._transient_failures = 0
+
+
     def refresh(self):
         """Start a refresh only when the current session permits it."""
-        if self.demo or self.paused or (self.fetcher and self.fetcher.isRunning()):
+        if self._closing or self.demo or self.paused or self.fetcher is not None:
             return
-        if self.blocked:
+        # Validate the current account before creating a network worker.
+        if not self.check_session_before_refresh():
             return
-        self.configured = bool(get_credentials())
-        if not self.configured:
-            self.timer.stop()
-            self.values = {}
-            self.update_values()
-            return
-        ref = self.settings.get('dashboard_ref', 'auto').strip() or 'auto'
+        ref = self.settings['dashboard_ref']
         self.fetching = True
         self.update_status()
-        phone = self.settings.get('phone', '')
-        self.fetcher = FetchThread(ref, self.show_browser, phone, self)
-        self.fetcher.result.connect(self.got_result)
-        self.fetcher.error.connect(self.set_error)
-        self.fetcher.finished.connect(self.fetch_finished)
-        diagnostic('Starting O2 refresh')
+        phone = self.settings['phone']
+        generation = self._next_fetch_generation()
+        self.fetcher = FetchThread(ref, self.show_browser, phone, self, generation=generation)
+        self.fetcher.result.connect(self._receive_fetch_result, Qt.ConnectionType.QueuedConnection)
+        self.fetcher.error.connect(self._receive_fetch_error, Qt.ConnectionType.QueuedConnection)
+        self.fetcher.finished.connect(self.fetch_finished, Qt.ConnectionType.QueuedConnection)
+        diagnostic(LogEvent.REFRESH_START)
         self.fetcher.start()
 
-    def got_result(self, values):
-        """Accept a completed fetch and update the displayed account data."""
-        if self.paused:
+    @Slot(dict)
+    def _receive_fetch_result(self, values):
+        'Forward results only from the current valid request.'
+        worker = self.sender()
+        if not self._is_current_fetch(worker, getattr(worker, 'generation', None)):
             return
-        diagnostic('Usage and credit loaded successfully')
+        if self.demo or self.blocked or self.paused or not self.configured:
+            return
+        # Consume the generation; thread ownership remains until fetch_finished.
+        self._invalidate_fetch_generation()
+        # Revalidate the account after the asynchronous network request.
+        if not self.check_session_before_refresh():
+            return
+        self.got_result(values)
+
+    @Slot(str)
+    def _receive_fetch_error(self, message):
+        'Forward errors only from the current valid request.'
+        worker = self.sender()
+        if not self._is_current_fetch(worker, getattr(worker, 'generation', None)):
+            return
+        if self.demo or self.blocked or self.paused or not self.configured:
+            return
+        # Consume the generation; thread ownership remains until fetch_finished.
+        self._invalidate_fetch_generation()
+        # Revalidate the account after the asynchronous network request.
+        if not self.check_session_before_refresh():
+            return
+        self.set_error(message)
+        if isinstance(worker.transient_failure, TransientFailureKind):
+            self._transient_failures = min(self._transient_failures + 1, 3)
+            self._restart_refresh_timer()
+
+    def got_result(self, values):
+        # Validate the full record and account selection before use.
+        # A cache write failure can occur after updating in-memory values.
+        if self.demo or self.blocked or self.paused or not self.configured:
+            return
+        validated = validate_account_data(values)
+        if not validated:
+            self.set_error(ErrorKind.INVALID_DATA.value)
+            return
+        ref = self.settings['dashboard_ref']
+        phone = self.settings['phone']
+        if ref not in ('auto', validated['dashboard_ref']) or validated.get('phone', str()) != phone:
+            self.set_error(ErrorKind.INVALID_DATA.value)
+            return
         self.fetching = False
         self.last_error = False
-        self.error_label = ''
-        self.updated.setToolTip('')
-        self.values = values
-        # Do not overwrite the user's choice of automatic discovery.
-        write_json(CACHE, values)
+        self.error_label = str()
+        self.updated.setToolTip(safe_tooltip(str()))
+        self.values = validated
+        try:
+            write_json(CACHE, validated)
+        except (OSError, ValueError, TypeError):
+            self.update_values()
+            self.set_error(ErrorKind.OTHER.value)
+            diagnostic(LogEvent.CACHE_WRITE_FAILED)
+            return
+        diagnostic(LogEvent.REFRESH_SUCCESS)
+        if self._transient_failures:
+            self._reset_refresh_backoff()
+            self._restart_refresh_timer()
         self.update_values()
-        self.update_status()
 
     def set_error(self, message):
         """Display a classified fetch failure unless loading is paused."""
-        if self.paused:
+        if self.demo or self.blocked or self.paused or not self.configured:
             return
         self.fetching = False
         self.last_error = True
@@ -1141,40 +1032,71 @@ class Widget(QWidget):
         advice = error_advice(category)
         if not self.values and category == 'phone_not_found':
             self.updated.setText(tr('Číslo nenalezeno · zkontrolujte filtr'))
-        self.updated.setToolTip(tr('Poslední načtení selhalo: ') + tr(self.error_label) + '. ' + tr(advice))
-        diagnostic('error [' + category + ']')
+        self.updated.setToolTip(safe_tooltip(tr('Poslední načtení selhalo: ') + tr(self.error_label) + '. ' + tr(advice)))
+        diagnostic(LogEvent.ERROR, category=category)
 
+    @Slot()
     def fetch_finished(self):
-        """Release the completed worker and restore refresh state."""
-        if self.paused:
-            self.fetching = False
-            self.update_status()
-        diagnostic('Refresh worker finished')
+        'Release the owned worker after its thread has fully terminated.'
+        worker = self.sender()
+        if worker is None or worker is not self.fetcher:
+            return
+        # The finished signal can precede final native thread cleanup.
+        worker.wait()
+        self._invalidate_fetch_generation()
+        self.fetcher = None
+        worker.deleteLater()
+        self.fetching = False
+        pending = self._refresh_pending
+        self._refresh_pending = False
+        if self._closing:
+            # Native thread cleanup is complete; no replacement may start.
+            diagnostic(LogEvent.WORKER_SHUTDOWN)
+            QApplication.instance().quit()
+            return
+        self.update_status()
+        diagnostic(LogEvent.WORKER_FINISHED)
+        if pending and not self._closing and not self.demo and not self.blocked and self.configured and not self.paused:
+            self.refresh()
 
     def toggle_pause(self):
         """Toggle loading and its refresh schedule."""
+        if self._closing:
+            return
         self.paused = not self.paused
+        if self.paused:
+            # Invalidate callbacks before persistence or worker cancellation.
+            self._invalidate_fetch_generation()
+            self._refresh_pending = False
         self.settings['paused'] = self.paused
-        write_json(CONFIG, self.settings)
+        self.persist_preferences()
+        if self._closing:
+            return
         if self.paused:
             self.timer.stop()
-            diagnostic('User paused refresh')
+            diagnostic(LogEvent.REFRESH_PAUSED)
             if self.fetcher and self.fetcher.isRunning():
                 self.fetcher.requestInterruption()
             self.fetching = False
             self.update_status()
         else:
             if self.configured and not self.blocked and not self.demo:
-                self.timer.start(self.interval * 60 * 1000)
-            diagnostic('User resumed refresh')
+                self._restart_refresh_timer()
+            diagnostic(LogEvent.REFRESH_RESUMED)
             self.update_status()
-            self.refresh()
+            if self._closing or self.demo or self.blocked or not self.configured or self.paused:
+                return
+            if self.fetcher is not None:
+                # Resume after the previous worker releases its browser profile.
+                self._refresh_pending = True
+            else:
+                self.refresh()
 
     def toggle_diagnostics(self):
         """Toggle persistent diagnostic logging."""
         self.settings['diagnostics_enabled'] = not bool(self.settings.get('diagnostics_enabled', False))
-        write_json(CONFIG, self.settings)
-        diagnostic('Diagnostic logging enabled')
+        self.persist_preferences()
+        diagnostic(LogEvent.DIAGNOSTICS_ENABLED if self.settings['diagnostics_enabled'] else LogEvent.DIAGNOSTICS_DISABLED)
         if self.settings['diagnostics_enabled']:
             show_information(self, tr('Diagnostika'),
                 tr('Diagnostika se zapisuje do souboru diagnostic.log ve složce nastavení.\nDiagnostickou konzoli lze otevřít přepnutím režimu v menu Diagnostika.\nObě varianty nesmí běžet současně.'))
@@ -1185,6 +1107,8 @@ class Widget(QWidget):
         The destination process waits for this PID to exit before acquiring the
         shared single-instance lock; the original GUI closes only after spawn.
         """
+        if self.demo:
+            return
         if sys.platform != 'win32':
             show_information(self, tr('Diagnostika'), tr('Přepínání EXE je dostupné na Windows.'))
             return
@@ -1203,7 +1127,7 @@ class Widget(QWidget):
         except OSError as exc:
             show_warning(self, tr('Přepnutí režimu'), tr('Nelze spustit cílové EXE: ') + str(exc))
             return
-        diagnostic('Switching to ' + ('diagnostic' if target_debug else 'normal') + ' executable')
+        diagnostic(LogEvent.SWITCH_VARIANT, variant='diagnostic' if target_debug else 'normal')
         self.close()
 
     def switch_to_debug(self):
@@ -1215,21 +1139,74 @@ class Widget(QWidget):
         self.switch_variant(False)
 
     def open_log(self):
-        """Open the diagnostic log interface."""
-        ROOT.mkdir(parents=True, exist_ok=True)
-        path = ROOT / 'diagnostic.log'
-        if not path.exists():
-            path.write_text('No diagnostic entries yet.\n', encoding='utf-8')
-        if sys.platform == 'win32':
-            os.startfile(path)
+        """Open the current diagnostic log."""
+        self._open_named_log("diagnostic.log")
+
+    def open_crash_log(self):
+        """Open the current crash log."""
+        self._open_named_log("crash.log")
+
+    def _open_named_log(self, name):
+        """Open an existing regular log without creating files."""
+        if type(name) is not str or name not in ("diagnostic.log", "crash.log"):
+            return
+        title = tr("Diagnostika")
+        try:
+            path, root_info, info = inspect_log(ROOT, name)
+        except FileNotFoundError:
+            show_information(self, title, tr("Protokol zat\u00edm neexistuje."))
+            return
+        except OSError:
+            show_warning(self, title, tr("Protokol nelze bezpe\u010dn\u011b otev\u0159\u00edt."))
+            return
+        box = QMessageBox(self)
+        # Dialog messages are plain text only.
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(title)
+        box.setText(tr("Star\u0161\u00ed protokoly mohou obsahovat citliv\u00e9 \u00fadaje. P\u0159ed sd\u00edlen\u00edm zkontrolujte jejich obsah. Otev\u0159\u00edt protokol?"))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        localize_buttons(box)
+        box.setDefaultButton(QMessageBox.No)
+        box.setEscapeButton(QMessageBox.No)
+        if box.exec() != QMessageBox.Yes:
+            return
+        try:
+            current_path, current_root, current = inspect_log(ROOT, name)
+            if (current_path != path or current_root != root_info
+                    or current != info):
+                raise OSError("Log changed before opening")
+            if sys.platform == "win32":
+                os.startfile(path)
+            else:
+                subprocess.Popen(["xdg-open", str(path)])
+        except OSError:
+            show_warning(self, title, tr("Protokol nelze bezpe\u010dn\u011b otev\u0159\u00edt."))
+
+    def clear_log_files(self):
+        """Clear only managed log files after explicit confirmation."""
+        title = tr("Diagnostika")
+        box = QMessageBox(self)
+        # Dialog messages are plain text only.
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle(title)
+        box.setText(tr("Vymazat diagnostick\u00fd a havarijn\u00ed protokol v\u010detn\u011b archiv\u016f? Tuto akci nelze vr\u00e1tit."))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        localize_buttons(box)
+        box.setDefaultButton(QMessageBox.No)
+        box.setEscapeButton(QMessageBox.No)
+        if box.exec() != QMessageBox.Yes:
+            return
+        if clear_logs(ROOT):
+            show_information(self, title, tr("Protokoly byly vymaz\u00e1ny. P\u0159i dal\u0161\u00edm z\u00e1pisu mohou vzniknout nov\u00e9."))
         else:
-            subprocess.Popen(['xdg-open', str(path)])
+            show_warning(self, title, tr("Protokoly se nepoda\u0159ilo zcela vymazat. N\u011bkter\u00e9 soubory ji\u017e mohly b\u00fdt odstran\u011bny."))
 
     def open_menu(self):
-        """Build and display the widget context menu."""
+        """Build and show the widget menu opened by the gear button."""
+        # Keep menus independent of the widget theme and use the platform style.
         menu = QMenu(self)
-        if self.theme == 'dark':
-            menu.setStyleSheet('QMenu {background:#282e38;color:#f2f4f8;border:1px solid #454d5b;} QMenu::item:selected {background:#3f5066;}')
         menu.addAction(tr('Aktualizovat'), self.refresh)
         intervals = menu.addMenu(tr('Interval aktualizace'))
         for minutes in (5, 10, 15, 30, 60):
@@ -1244,10 +1221,13 @@ class Widget(QWidget):
         log_action.setChecked(bool(self.settings.get('diagnostics_enabled', False)))
         log_action.triggered.connect(self.toggle_diagnostics)
         diagnostics.addAction(tr('Otevřít diagnostický protokol'), self.open_log)
-        if Path(sys.executable).stem.lower() == 'datamaniewidgetdebug':
-            diagnostics.addAction(tr('Přepnout do běžného režimu'), self.switch_to_normal)
-        else:
-            diagnostics.addAction(tr('Spustit diagnostickou konzoli'), self.switch_to_debug)
+        diagnostics.addAction(tr("Otev\u0159\u00edt havarijn\u00ed protokol"), self.open_crash_log)
+        diagnostics.addAction(tr("Vymazat protokoly\u2026"), self.clear_log_files)
+        if not self.demo:
+            if Path(sys.executable).stem.lower() == 'datamaniewidgetdebug':
+                diagnostics.addAction(tr('Přepnout do běžného režimu'), self.switch_to_normal)
+            else:
+                diagnostics.addAction(tr('Spustit diagnostickou konzoli'), self.switch_to_debug)
 
         themes = menu.addMenu(tr('Motiv'))
         light = themes.addAction(tr('Světlý'))
@@ -1282,14 +1262,15 @@ class Widget(QWidget):
             except OSError:
                 startup.setEnabled(False)
             startup.triggered.connect(self.toggle_startup)
-        autodetect = menu.addAction(tr('Vyhledat Datamanii automaticky'), self.enable_autodetect)
-        autodetect.setCheckable(True)
-        autodetect.setChecked(self.settings.get('dashboard_ref', 'auto') == 'auto')
-        menu.addSeparator()
-        menu.addAction(tr('Filtr telefonního čísla…'), self.edit_phone)
-        menu.addAction(tr('Nastavit e-mail / heslo…'), self.edit_credentials)
-        menu.addAction(tr('Odhlásit se…'), self.logout)
-        menu.addAction(tr('Spustit test s viditelným Edge'), self.refresh_visible)
+        # Hide account actions in demo mode; method-level guards also prevent
+        # accidental invocation through future shortcuts or other entry points.
+        if not self.demo:
+            menu.addAction(tr('Znovu vyhledat Datamanii'), self.enable_autodetect)
+            menu.addSeparator()
+            menu.addAction(tr('Filtr telefonního čísla…'), self.edit_phone)
+            menu.addAction(tr('Nastavit e-mail / heslo…'), self.edit_credentials)
+            menu.addAction(tr('Odhlásit se…'), self.logout)
+            menu.addAction(tr('Spustit test s viditelným Edge'), self.refresh_visible)
         menu.addAction(tr('Otevřít složku nastavení'), lambda: self.open_settings())
         menu.addSeparator()
         menu.addAction(tr('O aplikaci'), self.show_about)
@@ -1298,26 +1279,52 @@ class Widget(QWidget):
 
     def show_about(self):
         """Display localized version and independent-project information."""
-        show_information(self, tr('O aplikaci'),
+        box = QMessageBox(self)
+        # Dialog messages are plain text only.
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle(tr('O aplikaci'))
+        box.setText(
                          APP_NAME + ' 1.1.1\n\n' +
                          tr('Autor') + ': Tomáš Vafek (serafin88)\n' +
                          tr('Licence') + ': MIT\n' +
                          tr('Projekt') + ': https://github.com/serafin88/datamanie-widget\n\n' +
                          tr('Qt, PySide6 a Shiboken6: LGPLv3. Licenční texty a informace o zdrojích jsou v instalační složce.') + '\n\n' +
                          tr('Neoficiální aplikace pro předplacenou Datamanii 100 GB.\nAplikace není vyvíjena ani podporována společností O₂.'))
+        box.setStandardButtons(QMessageBox.Ok)
+        localize_buttons(box)
+        license_button = box.addButton(tr('Licence a zdrojové kódy'), QMessageBox.ActionRole)
+        box.exec()
+        if box.clickedButton() is license_button:
+            self.open_license_directory()
+
+    def open_license_directory(self):
+        """Open distributed notices and source documentation, never account data."""
+        path = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+        try:
+            if sys.platform == "win32":
+                os.startfile(path)
+            else:
+                subprocess.Popen(["xdg-open", str(path)])
+        except OSError:
+            show_warning(self, tr('Licence'), tr('Složku s licencemi nelze otevřít.'))
 
     def change_language(self, code):
         """Rebuild presentation only; preserve session, worker and selected scale."""
+        if self._closing:
+            return
         if code not in ('cs', 'en') or code == self.language:
             return
         self.language = code
         set_language(code)
         self.settings['language'] = code
-        write_json(CONFIG, self.settings)
+        self.persist_preferences()
         self.set_scale(self.scale, force=True)
 
     def toggle_startup(self, enabled):
         """Change Windows autostart and report failures."""
+        if self.demo:
+            return
         try:
             set_windows_startup(enabled)
         except (OSError, RuntimeError):
@@ -1325,91 +1332,176 @@ class Widget(QWidget):
 
     def set_interval(self, minutes):
         """Change and persist the automatic refresh interval."""
+        if self._closing:
+            return
         self.interval = minutes
         self.settings['refresh_minutes'] = minutes
-        write_json(CONFIG, self.settings)
+        self.persist_preferences()
+        if self._closing:
+            return
         if self.configured and not self.blocked and not self.paused and not self.demo:
-            self.timer.start(minutes * 60 * 1000)
+            self._restart_refresh_timer()
         self.update_values()
 
+    # Session-reset operations are restricted to the real-account mode.
+    def persist_preferences(self):
+        'Persist ordinary preferences without overriding account identity or a reset barrier.'
+        # Blocked sessions retain their barrier and permit only in-memory presentation changes.
+        if self.blocked and not self.demo:
+            return False
+        saved, status = read_json_object(CONFIG)
+        if not self.demo:
+            allowed, reason = validate_session_write(self.settings, saved, status, credential_state(), account_artifacts_present())
+            if not allowed:
+                self.activate_session_block(reason, status)
+                return False
+        elif status not in ('ok', 'missing'):
+            label, hint = session_block_message('config_invalid')
+            show_warning(self, label, hint)
+            return False
+        try:
+            write_json(CONFIG, self.settings)
+            return True
+        except (OSError, ValueError, TypeError):
+            # A preference write failure alone does not invalidate the account.
+            diagnostic(LogEvent.PREFERENCES_WRITE_FAILED)
+            label, hint = session_block_message('config_write_failed')
+            show_warning(self, label, hint)
+            return False
+
     def begin_session_reset(self):
-        """Persist the blocked state before attempting to remove session data."""
+        'Block account access and persist the reset barrier before destructive cleanup.'
+        if self.demo:
+            return
+        # Account reset requires exclusive ownership of session resources.
+        if self._closing or self.fetcher is not None:
+            raise RuntimeError('Session reset requires an idle widget')
+        self._invalidate_fetch_generation()
+        self._refresh_pending = False
         self.timer.stop()
+        self._reset_refresh_backoff()
         self.blocked = True
-        self.settings['session_reset_pending'] = True
-        write_json(CONFIG, self.settings)
+        self.configured = False
+        self.fetching = False
         self.values = {}
+        self.settings.update(session_reset_pending=True, session_block_reason='reset_pending')
         self.update_values()
+        try:
+            write_json(CONFIG, self.settings)
+        except (OSError, ValueError, TypeError):
+            self.settings['session_block_reason'] = 'config_write_failed'
+            self.update_values()
+            raise
         CACHE.unlink(missing_ok=True)
         try:
             shutil.rmtree(ROOT / 'browser-profile')
         except FileNotFoundError:
             pass
 
-    def finish_session_reset(self):
-        """Clear the session reset barrier after successful cleanup."""
-        self.settings['session_reset_pending'] = False
-        self.settings['dashboard_ref'] = 'auto'
-        self.settings['phone'] = ''
-        write_json(CONFIG, self.settings)
+    def finish_session_reset(self, expected_credentials):
+        'Verify cleanup and commit the new session state before unblocking access.'
+        if self.demo:
+            return
+        # Account reset requires exclusive ownership of session resources.
+        if self._closing or self.fetcher is not None:
+            raise RuntimeError('Session reset requires an idle widget')
+        if not self.blocked or self.settings.get('session_reset_pending') is not True:
+            raise RuntimeError('Session reset not started')
+        if expected_credentials not in ('missing', 'present') or credential_state() != expected_credentials or account_artifacts_present():
+            raise RuntimeError('Session cleanup incomplete')
+        # Keep the active barrier intact until the replacement settings are committed.
+        candidate = dict(self.settings, session_reset_pending=False, session_block_reason=str(), dashboard_ref='auto', phone=str())
+        if expected_credentials == 'present':
+            candidate['paused'] = False
+        try:
+            write_json(CONFIG, candidate)
+        except (OSError, ValueError, TypeError):
+            self.settings['session_block_reason'] = 'config_write_failed'
+            self.update_values()
+            raise
+        self.settings = candidate
+        self.paused = candidate['paused']
+        self.configured = expected_credentials == 'present'
         self.blocked = False
-        self.configured = bool(get_credentials())
         self.last_error = False
+        self.error_label = str()
         self.update_values()
 
     def logout(self):
         """Remove account credentials and session data while retaining preferences."""
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing or self.demo:
+            return
+        if self.fetcher is not None:
             show_information(self, tr('Odhlášení'), tr('Počkejte na dokončení načítání.'))
             return
         if show_question(self, tr('Odhlášení'), tr('Odstranit přihlášení, relaci a uložená data?')) != QMessageBox.Yes:
             return
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing:
+            return
+        if self.fetcher is not None:
             return
         try:
             self.begin_session_reset()
             clear_credentials()
-            self.finish_session_reset()
+            self.finish_session_reset('missing')
         except Exception:
-            diagnostic('error [session_reset_failed_logout]')
+            diagnostic(LogEvent.LOGOUT_RESET_FAILED)
             show_warning(self, tr('Odhlášení'), tr('Odstranění se nezdařilo. Načítání je blokováno. Zkuste odhlášení znovu.'))
 
-    def enable_autodetect(self):
-        """Enable subscription discovery and discard previously displayed data."""
-        if self.fetcher and self.fetcher.isRunning():
-            return
-        # A different O2 login may belong to a different phone number.
-        # Never display the previously cached account as if it were current.
-        self.settings['dashboard_ref'] = 'auto'
-        write_json(CONFIG, self.settings)
-        self.values = {}
+    def commit_account_selection(self, dashboard_ref, phone):
+        'Commit a validated subscription selection after removing the previous cache.'
+        if self._closing or self.demo or self.blocked:
+            return False
+        if self.fetcher is not None:
+            return False
+        # Prepare the new selection without mutating the active account state.
+        # Validate the current account before deleting cache or changing selectors.
+        saved, status = read_json_object(CONFIG)
+        allowed, reason = validate_session_write(self.settings, saved, status, credential_state(), account_artifacts_present())
+        if not allowed:
+            self.activate_session_block(reason, status)
+            return False
+        candidate = dict(self.settings, dashboard_ref=dashboard_ref, phone=phone)
+        validated = validate_settings(candidate, 'ok')
+        if validated['session_reset_pending'] or validated['dashboard_ref'] != dashboard_ref or validated['phone'] != phone:
+            return False
         try:
+            # Remove stale account data before persisting a different selection.
             CACHE.unlink(missing_ok=True)
-        except OSError:
-            pass
-        self.remaining.setText('— GB')
-        self.credit.setText(display_credit(None))
-        self.expiry.setText('—')
-        self.spent.setText('')
-        self.percent.setText('')
-        self.fill.setGeometry(0, 0, 0, self.progress.height())
-        self.update_values()
-        self.refresh()
-
-    def _reset_for_account_change(self):
-        """Avoid showing data belonging to the previously selected subscription."""
+            write_json(CONFIG, candidate)
+        except (OSError, ValueError, TypeError):
+            diagnostic(LogEvent.SELECTION_COMMIT_FAILED)
+            return False
+        self.settings = candidate
         self.values = {}
         self.last_error = False
-        self.error_label = ''
-        try:
-            CACHE.unlink(missing_ok=True)
-        except OSError:
-            pass
+        self.error_label = str()
+        self.updated.setToolTip(safe_tooltip(str()))
         self.update_values()
+        if self._transient_failures:
+            self._reset_refresh_backoff()
+            self._restart_refresh_timer()
+        return True
+
+    def enable_autodetect(self):
+        'Enable subscription discovery through a guarded selection transaction.'
+        if self._closing or self.demo or self.blocked:
+            return
+        if self.fetcher is not None:
+            return
+        if not self.commit_account_selection('auto', self.settings['phone']):
+            # Session blocking already reports its specific failure reason.
+            if not self.blocked:
+                label, hint = session_block_message('config_write_failed')
+                show_warning(self, label, hint)
+            return
+        self.refresh()
 
     def edit_phone(self):
         """Edit the independent phone filter and rediscover the subscription."""
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing or self.demo or self.blocked:
+            return
+        if self.fetcher is not None:
             show_information(self, tr('Telefonní číslo'), tr('Probíhá načítání. Zkuste nastavení znovu po dokončení.'))
             return
         dialog = QDialog(self)
@@ -1425,7 +1517,9 @@ class Widget(QWidget):
         buttons.rejected.connect(dialog.reject)
         if dialog.exec() != QDialog.Accepted:
             return
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing:
+            return
+        if self.fetcher is not None:
             show_information(self, tr('Nastavení'), tr('Probíhá načítání. Zkuste znovu po dokončení.'))
             return
         raw = number_input.text().strip()
@@ -1436,18 +1530,23 @@ class Widget(QWidget):
             return
         if new_phone == self.settings.get('phone', ''):
             return
-        self.settings['phone'] = new_phone
-        # Force discovery rather than using a ref tied to the previous SIM.
-        self.settings['dashboard_ref'] = 'auto'
-        write_json(CONFIG, self.settings)
-        self._reset_for_account_change()
-        diagnostic('Phone filter changed; refresh will restart unless paused')
+        if self.blocked:
+            return
+        if not self.commit_account_selection('auto', new_phone):
+            # Session blocking already reports its specific failure reason.
+            if not self.blocked:
+                label, hint = session_block_message('config_write_failed')
+                show_warning(self, label, hint)
+            return
+        diagnostic(LogEvent.PHONE_FILTER_CHANGED)
         self.refresh()
 
     def first_run_guide(self):
         """Explain initial setup without starting an unauthenticated worker."""
+        if self.demo:
+            return
         self.settings['welcome_seen'] = True
-        write_json(CONFIG, self.settings)
+        self.persist_preferences()
         answer = show_question(self, tr('První spuštění'),
             tr('Widget je určen pro předplacenou Datamanii 100 GB.\nPro načítání údajů nastavte e-mail a heslo účtu Moje O₂. Heslo se ukládá do systémového úložiště přihlašovacích údajů.\n\nNastavit přihlašovací údaje nyní?'), QMessageBox.Yes | QMessageBox.No)
         if answer == QMessageBox.Yes:
@@ -1455,7 +1554,9 @@ class Widget(QWidget):
 
     def edit_credentials(self):
         """Edit credentials using the guarded session-reset workflow."""
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing or self.demo:
+            return
+        if self.fetcher is not None:
             show_information(self, tr('Přihlášení'), tr('Probíhá načítání. Zkuste změnu po dokončení.'))
             return
         previous = get_credentials()
@@ -1476,7 +1577,9 @@ class Widget(QWidget):
         buttons.rejected.connect(dialog.reject)
         if dialog.exec() != QDialog.Accepted:
             return
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing:
+            return
+        if self.fetcher is not None:
             show_information(self, tr('Nastavení'), tr('Probíhá načítání. Zkuste znovu po dokončení.'))
             return
         email = email_input.text().strip()
@@ -1487,21 +1590,22 @@ class Widget(QWidget):
         try:
             self.begin_session_reset()
             save_credentials(email, secret)
-            self.finish_session_reset()
+            self.finish_session_reset('present')
         except Exception:
-            diagnostic('error [session_reset_failed_credentials]')
+            diagnostic(LogEvent.CREDENTIALS_RESET_FAILED)
             show_critical(self, tr('Přihlášení'), tr('Změna se nezdařila. Načítání je blokováno. Zkuste nastavení nebo odhlášení znovu.'))
             return
-        self.paused = False
-        self.settings['paused'] = False
-        write_json(CONFIG, self.settings)
-        self.timer.start(self.interval * 60 * 1000)
-        diagnostic('Credentials changed; previous session cleared')
+        if self._closing:
+            return
+        self._restart_refresh_timer()
+        diagnostic(LogEvent.CREDENTIALS_CHANGED)
         self.refresh()
 
     def refresh_visible(self):
         """Request a refresh with a visible browser for troubleshooting."""
-        if self.fetcher and self.fetcher.isRunning():
+        if self._closing or self.demo:
+            return
+        if self.fetcher is not None:
             return
         self.show_browser = True
         self.refresh()
@@ -1511,7 +1615,7 @@ class Widget(QWidget):
         """Open the platform configuration directory."""
         ROOT.mkdir(parents=True, exist_ok=True)
         if not CONFIG.exists():
-            write_json(CONFIG, self.settings)
+            self.persist_preferences()
         import subprocess
         if sys.platform == 'win32':
             import os
@@ -1520,20 +1624,23 @@ class Widget(QWidget):
             subprocess.Popen(['xdg-open', str(ROOT)])
 
     def closeEvent(self, event):
-        # Qt.Tool windows do not necessarily trigger the Qt default
-        # quit-on-last-window-closed behavior. Explicitly terminate the app
-        # so Windows releases the single-instance mutex.
-        """Stop timers and defer application exit until an active worker finishes."""
-        self.timer.stop()
-        self.age_timer.stop()
-        if self.fetcher and self.fetcher.isRunning():
-            self.fetcher.requestInterruption()
-            # Do not destroy a live QThread while Playwright is shutting down.
-            # Hide immediately, then exit once the fetch thread has finished.
-            self.fetcher.finished.connect(QApplication.instance().quit)
+        'Stop refresh activity and defer application exit until the owned worker is released.'
+        if not self._closing:
+            self._closing = True
+            self._invalidate_fetch_generation()
+            self._refresh_pending = False
+            self.timer.stop()
+            self.age_timer.stop()
+            self._dpi_timer.stop()
+            self._dpi_rebuild_timer.stop()
+            if self.fetcher is not None and self.fetcher.isRunning():
+                self.fetcher.requestInterruption()
+        # Keep the widget alive until the queued completion releases its worker.
+        if self.fetcher is not None:
             self.hide()
             event.ignore()
             return
+        # Qt.Tool windows require explicit application shutdown.
         event.accept()
         QApplication.instance().quit()
 
@@ -1579,11 +1686,11 @@ def set_windows_startup(enabled: bool) -> None:
                 pass
             print('Autostart disabled.')
 
-def acquire_single_instance():
-    """Reserve one GUI instance per Windows login session.
+def acquire_single_instance(demo=False):
+    """Return a release callback, or None if the instance scope is busy.
 
-    The named mutex is held until the process ends. Windows releases it even
-    if the application crashes, so it cannot leave a stale lock behind.
+    Windows uses separate session-local mutex names for demo and live mode.
+    Linux locks a file under the active configuration root.
     """
     if sys.platform == 'win32':
         import ctypes
@@ -1597,7 +1704,9 @@ def acquire_single_instance():
         close_handle.argtypes = [wintypes.HANDLE]
         close_handle.restype = wintypes.BOOL
 
-        handle = create_mutex(None, False, 'Local\\DatamanieWidget_SingleInstance_v1')
+        # Keep demo and real-account instances independent without weakening
+        # the single-instance protection within either mode.
+        handle = create_mutex(None, False, 'Local\\DatamanieWidget_SingleInstance_v1' + ("_Demo" if demo else ""))
         if not handle:
             raise OSError(ctypes.get_last_error(), 'Nelze vytvořit zámek aplikace')
         if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
@@ -1605,7 +1714,7 @@ def acquire_single_instance():
             return None
         return lambda: close_handle(handle)
 
-    # On Linux keep an advisory flock until process termination.
+    # Keep an advisory flock until the release callback closes the descriptor.
     import fcntl
     lock_path = ROOT / 'instance.lock'
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1619,20 +1728,9 @@ def acquire_single_instance():
 
 
 def _report_uncaught(exc_type, exc, tb):
-    # Do not log exception text, paths, source lines or traceback contents.
     """Record a sanitized uncaught error without traceback contents."""
-    detail = 'Unexpected error [' + safe_error_detail(str(exc)) + ']'
-    try:
-        ROOT.mkdir(parents=True, exist_ok=True)
-        with (ROOT / 'crash.log').open('a', encoding='utf-8') as stream:
-            stream.write(datetime.now().isoformat(sep=' ', timespec='seconds') + ' ' + detail + '\n')
-    except OSError:
-        pass
-    if os.environ.get('DATAMANIE_CONSOLE') == '1':
-        try:
-            print(detail, flush=True)
-        except Exception:
-            pass
+    # Never log exception text, paths, source lines or traceback contents.
+    write_event(ROOT, LogEvent.CRASH, console=os.environ.get("DATAMANIE_CONSOLE") == "1", category=safe_error_detail(exc))
 
 
 def await_previous_instance(pid: int, timeout_ms: int = 120000) -> bool:
@@ -1685,29 +1783,43 @@ def initial_language():
 
 
 def uninstall_cleanup(keep_preferences=False):
-    """Remove account data before uninstall; fail closed if cleanup fails."""
+    'Remove account data while retaining the reset barrier until cleanup succeeds.'
     if sys.platform != 'win32':
         return 1
     release = acquire_single_instance()
     if release is None:
         return 2
     try:
-        saved = load_json(CONFIG, {})
-        preferences = {k: saved[k] for k in ('language', 'theme', 'widget_scale', 'refresh_minutes') if k in saved}
-        saved['session_reset_pending'] = True
+        saved = validate_settings(*read_json_object(CONFIG), initial_language())
+        preferences = {k: saved[k] for k in ('language', 'theme', 'widget_scale', 'refresh_minutes')}
+        # Persist the barrier before modifying credentials or account artifacts.
+        saved.update(session_reset_pending=True, session_block_reason='reset_pending')
         write_json(CONFIG, saved)
         set_windows_startup(False)
         clear_credentials()
-        if ROOT.exists():
-            shutil.rmtree(ROOT)
+        if credential_state() != 'missing':
+            return 1
+        # Keep settings.json intact while removing every other directory entry.
+        for entry in ROOT.iterdir():
+            if entry == CONFIG:
+                continue
+            if entry.is_symlink() or entry.is_junction() or not entry.is_dir():
+                entry.unlink() if not entry.is_junction() else entry.rmdir()
+            else:
+                shutil.rmtree(entry)
+        if account_artifacts_present() or any(entry != CONFIG for entry in ROOT.iterdir()):
+            return 1
+        # Only a fully cleaned account may lose its persistent reset barrier.
         if keep_preferences:
             write_json(CONFIG, preferences)
+        else:
+            CONFIG.unlink()
+            ROOT.rmdir()
         return 0
     except Exception:
         return 1
     finally:
         release()
-
 
 def main():
     """Handle command-line options and start the single-instance GUI."""
@@ -1721,6 +1833,9 @@ def main():
     parser.add_argument('--uninstall-cleanup', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--keep-preferences', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    # Reject incompatible actions before any account, registry or handoff side effect.
+    if args.demo and (args.visible_browser or args.install_startup or args.remove_startup or args.uninstall_cleanup or args.keep_preferences or args.handoff_from is not None):
+        parser.error("--demo cannot be combined with account, startup or handoff actions")
     if args.uninstall_cleanup:
         return uninstall_cleanup(args.keep_preferences)
     if args.handoff_from is not None:
@@ -1735,7 +1850,29 @@ def main():
     if args.remove_startup:
         set_windows_startup(False)
         return 0
-    release_instance = acquire_single_instance()
+    # Demo preferences, cache and diagnostics must never use the real account directory.
+    # Scope the temporary paths to the complete GUI lifetime and restore them on exit.
+    if args.demo:
+        import tempfile
+        global ROOT, CONFIG, CACHE
+        with tempfile.TemporaryDirectory(prefix="datamanie-demo-") as directory:
+            previous_paths = ROOT, CONFIG, CACHE
+            ROOT = Path(directory)
+            CONFIG = ROOT / "settings.json"
+            CACHE = ROOT / "last_data.json"
+            try:
+                return run_gui(args)
+            except Exception:
+                _report_uncaught(*sys.exc_info())
+                return 1
+            finally:
+                ROOT, CONFIG, CACHE = previous_paths
+    return run_gui(args)
+
+
+def run_gui(args):
+    """Run the GUI using the selected configuration and instance scope."""
+    release_instance = acquire_single_instance(args.demo)
     if release_instance is None:
         if args.handoff_from is not None:
             print('Diagnostics: mutex is still held by another widget.', flush=True)
@@ -1749,6 +1886,8 @@ def main():
         app.setQuitOnLastWindowClosed(False)
         widget = Widget(args.demo, args.visible_browser)
         widget.show()
+        if not args.demo and widget.blocked:
+            QTimer.singleShot(0, widget.show_session_block_warning)
         if not args.demo and not widget.configured and not widget.blocked and not widget.settings.get('welcome_seen', False):
             QTimer.singleShot(0, widget.first_run_guide)
         return app.exec()

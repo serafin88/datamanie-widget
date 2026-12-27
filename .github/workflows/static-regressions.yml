@@ -23,7 +23,19 @@ jobs:
           python-version: '3.13'
       - name: Compile Python sources
         shell: pwsh
-        run: python -m compileall -q app.py o2_auth.py translations.py translations_en.py test_error_labels.py test_localization.py test_security_regressions.py
+        run: python -m compileall -q app.py o2_auth.py o2_client.py o2_parser.py request_budget.py data_validation.py translations.py translations_en.py test_error_labels.py test_localization.py test_security_regressions.py test_o2_parser.py test_request_worker.py test_o2_origin.py log_manager.py test_log_manager.py
+      - name: O2 parser tests
+        shell: pwsh
+        run: python -B -m unittest -q test_o2_parser
+      - name: O2 client and worker tests
+        shell: pwsh
+        run: python -B -m unittest -q test_request_worker
+      - name: O2 origin tests
+        shell: pwsh
+        run: python -B -m unittest -q test_o2_origin
+      - name: Log manager regression tests
+        shell: pwsh
+        run: python -B -m unittest -q test_log_manager
       - name: Static security regressions
         shell: pwsh
         run: python test_security_regressions.py
@@ -33,3 +45,6 @@ jobs:
       - name: Localization tests
         shell: pwsh
         run: python test_localization.py
+      - name: Release gate regression tests
+        shell: pwsh
+        run: python -B -m unittest -v test_release_gates.ReleaseGateTests.test_inventory_hash test_release_gates.ReleaseGateTests.test_inventory_empty_rejected test_release_gates.ReleaseGateTests.test_inventory_detects_change test_release_gates.ReleaseGateTests.test_notice_mismatch_rejected test_release_gates.ReleaseGateTests.test_missing_notice_rejected test_release_gates.ReleaseGateTests.test_unapproved_privacy_finding_rejected test_release_gates.ReleaseGateTests.test_private_artifact_rejected test_release_gates.ReleaseGateTests.test_clean_privacy_passes

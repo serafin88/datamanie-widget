@@ -30,3 +30,25 @@ def display_credit(value):
 def display_percent(value):
     """Apply language-specific spacing before the percent sign."""
     return display_number(value) + ("%" if _language == "en" else " %")
+
+_SESSION_BLOCK_MESSAGES = {
+    'config_missing': ('Chybí nastavení účtu', 'Znovu nastavte přihlášení nebo se odhlaste.'),
+    'config_invalid': ('Poškozené nastavení', 'Soubor nastavení je poškozený nebo nečitelný. Znovu nastavte přihlášení nebo se odhlaste.'),
+    'config_incomplete': ('Neúplné nastavení', 'Znovu nastavte přihlášení nebo se odhlaste.'),
+    'selector_invalid': ('Neplatný výběr služby', 'Znovu nastavte přihlášení a výběr služby.'),
+    'credentials_partial': ('Neúplné přihlašovací údaje', 'Zkuste nastavit přihlašovací údaje znovu.'),
+    'credentials_unavailable': ('Nedostupné úložiště hesel', 'Obnovte dostupnost systémového úložiště hesel. Poté znovu nastavte přihlášení nebo se odhlaste.'),
+    'orphaned_session': ('Pozůstatky předchozí relace', 'Dokončete odhlášení.'),
+    'reset_pending': ('Nedokončený reset relace', 'Opakujte změnu přihlášení nebo odhlášení.'),
+    'reset_flag_invalid': ('Neplatný stav relace', 'Znovu nastavte přihlášení nebo se odhlaste.'),
+    'config_write_failed': ('Nelze uložit nastavení', 'Ověřte oprávnění k zápisu a dostupnost úložiště. Pokud je relace blokována, znovu nastavte přihlášení nebo se odhlaste.'),
+    'selection_changed': ('Změněný výběr služby', 'Nastavení služby bylo změněno mimo widget. Znovu nastavte přihlášení.'),
+    'fallback': ('Relace blokována', 'Znovu nastavte přihlášení nebo se odhlaste.'),
+}
+
+
+def session_block_message(reason):
+    """Return a localized block reason and recovery hint."""
+    key = reason if isinstance(reason, str) else None
+    label, hint = _SESSION_BLOCK_MESSAGES.get(key, _SESSION_BLOCK_MESSAGES["fallback"])
+    return tr(label), tr(hint)
