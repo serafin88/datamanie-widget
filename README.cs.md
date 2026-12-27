@@ -8,68 +8,70 @@ Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní pro Windows. Při
 
 ## Stažení a instalace
 
-**Poslední veřejné vydání: [v1.1.0 (24. 12. 2026)](https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.0).** Instalační soubor pro Windows ověřte proti `SHA256SUMS.txt` přiloženému k vydání. Součástí vydání jsou také čtyři archivy zdrojů Qt/PySide a soubor s jejich kontrolními součty.
+**Aktuální vydání: [v1.1.1](https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.1) – bezpečnostní a stabilizační aktualizace.**
 
-Požadavky: Windows 10/11 x64, Microsoft Edge a [Microsoft Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) verze 14.51.36247 nebo novější. Instalace runtime může vyžadovat práva správce; samotný instalátor widgetu jej neobsahuje a běží bez administrátorských práv. Přihlašovací údaje nastavujte v menu widgetu.
+Stáhněte instalační soubor pro Windows a ověřte jeho kontrolní součet SHA-256 podle souboru `SHA256SUMS.txt` přiloženého k vydání.
 
-## Bezpečnost a stav vydání
+Požadavky:
 
-**Bezpečnostní upozornění — 24. 12. 2026:** Nezávislý *statický* audit verze 1.1.0 skončil **CONDITIONAL PASS** (72/100) s 19 otevřenými nálezy, z toho jedním HIGH: prohlížeč spouštěný přes Playwright nemá výslovně zapnutý Chromium sandbox. Alternativní příkazová správa účtu může obejít reset relace prováděný v GUI. Žádný z těchto nálezů nedokazuje únik přihlašovacích údajů. Oba mají přednost v opravné verzi 1.1.1; zveřejněný instalátor 1.1.0 zatím opraven není. Pro změnu účtu a odhlášení používejte GUI, nikoliv přepínače `--setup` a `--clear-credentials`. V prostředí s vyššími bezpečnostními nároky zvažte vyčkání na opravnou verzi.
+- Windows 10 nebo Windows 11 x64.
+- Stabilní verze Microsoft Edge.
+- [Microsoft Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) verze 14.51.36247 nebo novější.
 
-Instalátor **není digitálně podepsaný**. SHA-256 ověřuje integritu, nikoliv totožnost vydavatele. Stahujte pouze z oficiálního odkazu výše a nevypínejte bezpečnostní ochranu Windows.
+Instalátor widgetu je určen pro aktuálního uživatele a neobsahuje Microsoft runtime. Instalace runtime může vyžadovat práva správce.
 
-Při následné kontrole správce projektu bylo z instalátoru extrahováno 902 souborů, z toho 66 PE souborů (3 EXE, 35 DLL a 28 PYD); u všech 66 byly vypočteny SHA-256. Podpisové řetězce Authenticode byly ověřeny u vybraných komponent Qt, OpenSSL a Node.js; časová razítka také u souborů OpenSSL a Node.js. Jde o dodatečné ověření správcem, **nikoliv o nezávislý audit**. Úplná kontrola zranitelností nativních komponent, přesná shoda LGPL zdrojů a praktická výměna knihoven zůstávají otevřené. Nejde o prokázané porušení licence ani dokončený bezpečnostní audit binárky.
+WebView2, Edge Beta, Dev ani Canary nejsou náhradou. Pokud Edge chybí, interaktivní instalace se zastaví a nabídne [oficiální stránku Microsoft Edge](https://www.microsoft.com/edge/download). Tichá instalace se zastaví bez otevření stránky.
 
-Funkční provoz na Windows 10/11 ověřoval autor, nikoliv nezávislý auditor na vydané binárce. Linux není podporován. Rozhraní O2 se může změnit.
+Instalátor kontroluje existenci spustitelného souboru prohlížeče, nikoliv jeho funkčnost nebo schopnost spuštění.
 
-## Stav vývoje: v1.1.1
+Přihlašovací údaje O2 nastavte v menu widgetu.
 
-Verze 1.1.1 je dosud nevydaná bezpečnostní a stabilizační
-aktualizace. Nálezy týkající se sandboxu Chromium a resetu
-účtu a relace byly ve vývojovém kódu napraveny a ověřeny
-správcem projektu. Tyto změny neupravují zveřejněný
-instalátor verze 1.1.0.
+## Bezpečnostní a stabilizační změny ve verzi 1.1.1
 
-Ověřování nativních závislostí, licencí a řízeného
-sestavení verze 1.1.1 výrazně pokročilo. Evidenci a zbývající
-omezení popisuje auditní dokumentace. Nejde o nový
-nezávislý bezpečnostní audit ani o komplexní právní
-certifikaci souladu s licencemi.
+- Výslovně zapnutý Chromium sandbox pro prohlížeč spouštěný přes Playwright.
+- Vylepšený reset účtu a relace, správa přihlašovacích údajů a odhlášení.
+- Odstranění původních přepínačů příkazové správy účtu.
+- Vylepšený životní cyklus požadavků, zpracování časových limitů a validace dat.
+- Vylepšené diagnostické protokoly a ochrana soukromí.
+- Řízené sestavení vydání a ověřování závislostí.
+- Rozšířené automatické regresní testy a licenční dokumentace.
 
-Finální akceptace zabalené aplikace a schválení vydání
-dosud neproběhly. Verze 1.1.1 zde není nabízena ke stažení.
+Podrobnosti obsahuje [seznam změn](CHANGELOG.md).
 
-## Požadavky instalátoru verze 1.1.1
+## Stav auditu a akceptace
 
-Instalátor vyžaduje stabilní verzi Microsoft Edge a
-Microsoft Visual C++ Redistributable x64 verze 14.51.36247
-nebo novější.
+Nápravný audit verze 1.1.1 byl formálně uzavřen 27. 12. 2026.
 
-WebView2, Edge Beta, Dev ani Canary nejsou náhradou.
-Pokud Edge chybí, interaktivní instalace se zastaví
-a nabídne [oficiální stránku Microsoft Edge](https://www.microsoft.com/edge/download).
-Tichá instalace se zastaví bez otevření stránky.
+- Původní auditní nálezy: 20/20 uzavřeno.
+- Finální akceptace zabalené aplikace (TEST-01): 17/17 etap uzavřeno se zdokumentovanými omezeními.
+- Finální automatická regrese: 726 úspěšných, 6 přeskočených, 0 neúspěšných testů.
+- Praktická akceptace na Windows 10 a Windows 11 provedena správcem projektu.
 
-Instalátor kontroluje existenci spustitelného souboru
-prohlížeče, nikoliv jeho funkčnost nebo schopnost spuštění.
+Uzavření neznamená, že byly provedeny všechny původně navržené testovací scénáře. Akceptovaná omezení zůstávají zdokumentována.
 
-## Stav digitálního podpisu
+Jde o ověření správcem projektu, nikoliv o nový nezávislý bezpečnostní audit, komplexní posouzení zranitelností nativních komponent ani právní certifikaci souladu s licencemi.
 
-Důvěryhodné digitální podepisování spustitelných souborů
-aplikace a instalátoru je odloženo na neurčito.
-Správce projektu toto zbýkající distribuční riziko akceptoval.
+Historické bezpečnostní upozornění a nezávislý statický audit verze 1.1.0 zůstávají dostupné v dokumentu [stav vydání 1.1.0](docs/RELEASE_STATUS_1.1.0.md). Uživatelům verze 1.1.0 doporučujeme aktualizaci.
 
-Nepodepsané soubory mohou vyvolat upozornění SmartScreen
-nebo být odmítnuty bezpečnostními zásadami vyžadujícími
-důvěryhodný podpis vydavatele. Kontrolní součty SHA-256
-ani manifesty sestavení neověřují totožnost vydavatele.
+## Digitální podpis a bezpečné stažení
 
-Stahujte pouze z oficiálních vydání projektu.
-Nevypínejte Windows Defender, SmartScreen ani jiné
-bezpečnostní ochrany kvůli instalaci.
+Spustitelné soubory aplikace a instalátor vytvořené projektem **nejsou digitálně podepsané**. Důvěryhodné digitální podepisování je odloženo na neurčito. Správce projektu toto zbývající distribuční riziko akceptoval.
 
-Viz [auditní dokumentace](docs/AUDIT.md) a
-[známá omezení](docs/KNOWN_ISSUES.md).
+Nepodepsané soubory mohou vyvolat upozornění SmartScreen nebo být odmítnuty bezpečnostními zásadami vyžadujícími důvěryhodný podpis vydavatele.
+
+Kontrolní součty SHA-256 a manifesty sestavení ověřují integritu, nikoliv totožnost vydavatele.
+
+Stahujte pouze z oficiálních vydání projektu. Nevypínejte Windows Defender, SmartScreen ani jiné bezpečnostní ochrany kvůli instalaci.
+
+## Známá omezení
+
+- Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu O2.
+- Webové rozhraní O2 se může změnit.
+- Linux není podporovanou platformou vydání.
+- Bitová reprodukovatelnost sestavení nebyla prokázána.
+- Další akceptovaná omezení auditu jsou zaznamenána v projektové dokumentaci.
+
+Viz [známé problémy](docs/KNOWN_ISSUES.md) a [auditní dokumentace](docs/AUDIT.md).
 
 ## Dokumentace
 
@@ -77,8 +79,14 @@ Viz [auditní dokumentace](docs/AUDIT.md) a
 - [Sestavení](docs/BUILD.md)
 - [Architektura](docs/ARCHITECTURE.md)
 - [Bezpečnost a hlášení zranitelností](SECURITY.md)
-- [Stav vydání a otevřené nálezy](docs/RELEASE_STATUS_1.1.0.md)
+- [Auditní dokumentace](docs/AUDIT.md)
+- [Výsledky testování](docs/TEST_REPORT.md)
+- [Přezkum vydání](docs/RELEASE_REVIEW.md)
+- [Historický stav vydání 1.1.0](docs/RELEASE_STATUS_1.1.0.md)
 - [Zdroje Qt/PySide](docs/QT_SOURCES.md)
 - [Výměna LGPL knihoven](docs/LGPL_LIBRARY_REPLACEMENT.md)
+- [Licence komponent třetích stran](THIRD_PARTY_NOTICES.md)
+- [Známé problémy](docs/KNOWN_ISSUES.md)
+- [Plán dalšího vývoje](docs/ROADMAP.md)
 - [Seznam změn](CHANGELOG.md)
 - [Licence MIT pro původní kód](LICENSE)
