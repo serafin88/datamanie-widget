@@ -1,5 +1,8 @@
 # Datamanie Widget
 
+> [!CAUTION]
+> **Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.**
+
 [English version](README.md)
 
 Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní pro Windows. Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu. Projekt je nezávislý a není podporován ani schválen společností O2.
