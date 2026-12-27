@@ -1,5 +1,8 @@
 # Datamanie Widget
 
+> [!CAUTION]
+> **Datamanie Widget is an unofficial application using the My O₂ web interface. Excessive requests or repeated failed login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.**
+
 [Česká verze](README.cs.md)
 
 Unofficial Windows desktop widget for Czech O2 Datamanie 100 GB / 30 days. Email/password login has been tested with one account only. The project is independent of O2 and is not supported or endorsed by O2.
