@@ -1,5 +1,7 @@
 # Release audit
 
+> **Release context (2026-12-30).** The audit history below covers earlier releases. Block D for 1.2.0 ended incomplete. See [release strategy](ROADMAP.md#release-strategy).
+
 ## Historical audit baseline
 
 | ID | Status | Evidence / remaining work |

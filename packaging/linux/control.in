@@ -1,0 +1,14 @@
+Package: datamanie-widget
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Tomáš Vafek (serafin88) <tomas.vafek@gmail.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: python3 (>= 3.14), python3-pyside6.qtwidgets (>= 6.10.2), python3-keyring (>= 25), python3-keyring (<< 27), python3-greenlet (>= 3.1.1), python3-greenlet (<< 4), nodejs (>= 20), chromium (>= 159), qt6-qpa-plugins, libxcb1, xdg-utils, fonts-dejavu-core
+Recommends: gnome-keyring
+Homepage: https://github.com/serafin88/datamanie-widget
+Description: Desktop widget for O2 Datamanie accounts
+ Displays account balances and validity information in a desktop widget.
+ Uses the system Chromium browser and system credential storage.
+ Includes a private Playwright Python runtime and matching JavaScript driver.

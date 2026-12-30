@@ -1,0 +1,11 @@
+datamanie-widget (@VERSION@) UNRELEASED; urgency=medium
+
+  * Prepare native Linux distribution using system dependencies.
+  * Include a private Playwright Python runtime and matching driver.
+  * Use system Chromium and Node.js without bundled executables.
+  * Provide native desktop integration and automatic startup support.
+  * Preserve upstream license and attribution files.
+  * Normalize archive ownership, permissions and timestamps.
+  * Provide all seven original desktop icon resolutions.
+
+ -- @MAINTAINER@  @DATE@

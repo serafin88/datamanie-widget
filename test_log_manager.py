@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from log_manager import LogEvent as E, format_event, write_event, clear_logs, DIAGNOSTIC_LIMIT, CRASH_LIMIT
 
-CATEGORIES = ("login_origin_blocked", "phone_not_found", "product_not_found", "missing_credentials", "login_unconfirmed", "login_rejected", "session_expired", "access_denied", "network_offline", "server_unavailable", "timeout", "invalid_data", "browser_error", "other")
+CATEGORIES = ("login_origin_blocked", "phone_not_found", "product_not_found", "missing_credentials", "login_unconfirmed", "login_rejected", "captcha_required", "request_blocked", "session_expired", "access_denied", "network_offline", "server_unavailable", "timeout", "invalid_data", "browser_error", "other")
 SCALES = (50, 75, 100, 125, 150, 175, 200)
 MANAGED = ("diagnostic.log", "diagnostic.log.1", "diagnostic.log.2", "crash.log", "crash.log.1", "crash.log.2")
 

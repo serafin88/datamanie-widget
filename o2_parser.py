@@ -32,41 +32,89 @@ def response_shape(data: Any) -> str:
     top = ','.join(name for name in names if name in data) if isinstance(data, dict) else 'list'
     return 'root keys=[' + top + '], occurrences=' + str(counts)
 
-def parse_data(data: dict[str, Any]) -> dict:
-    """Find a data balance in the traversed JSON containers."""
+def parse_data(data: dict[str, Any], *, allow_empty: bool = False) -> dict:
+    """Extract independently available values from a subscription response.
+
+    Empty intermediate records are permitted only when explicitly
+    requested for subsequent credit enrichment and final validation.
+    """
+    from math import isfinite
+
     if not isinstance(data, dict):
-        raise InvalidDataError('API nevrátilo JSON objekt.')
+        raise InvalidDataError("Invalid API response object")
+
+    def optional_number(value):
+        """Reject invalid numbers while preserving valid zero values."""
+        if type(value) not in (int, float, str):
+            return None
+        try:
+            result = float(value)
+            return result if isfinite(result) else None
+        except (ValueError, TypeError, OverflowError):
+            return None
+
     candidates = []
     billing = None
+
     for node in _walk_containers(data):
-        if 'currentOpenBalance' in node and billing is None:
-            billing = node.get('currentOpenBalance')
-        if (node.get('balanceElementType') == 'data'
-                and node.get('balanceElementUOM') == 'kB'
-                and 'grantedAmount' in node and 'availableAmount' in node):
+        if "currentOpenBalance" in node and billing is None:
+            billing = optional_number(node.get("currentOpenBalance"))
+
+        if (node.get("balanceElementType") == "data"
+                and node.get("balanceElementUOM") == "kB"):
             candidates.append(node)
-    if not candidates:
-        raise InvalidDataError('O₂ odpověď neobsahuje očekávaný datový balíček.')
-    # Prefer the approximately 100 GiB balance; otherwise use the first candidate.
-    bal = next((v for v in candidates if abs(float(v['grantedAmount']) - 104857600) < 1), candidates[0])
-    total = float(bal['grantedAmount']) / 1048576
-    available = float(bal['availableAmount']) / 1048576
-    if total <= 0 or not 0 <= available <= total:
-        raise InvalidDataError('Neplatné hodnoty datového balíčku.')
-    expiry = bal.get('validTo') or ''
-    if expiry:
-        try:
-            expiry = datetime.fromisoformat(expiry).strftime('%d.%m.%Y')
-        except ValueError:
-            pass
+
+    total = available = None
+    expiry = chr(8212)
+    expiry_iso = ""
+
+    if candidates:
+        # Prefer the expected 100 GiB package without mixing balance records.
+        preferred = []
+        for candidate in candidates:
+            granted = optional_number(candidate.get("grantedAmount"))
+            if granted is not None and abs(granted - 104857600) < 1:
+                preferred.append(candidate)
+
+        bal = preferred[0] if preferred else candidates[0]
+        granted = optional_number(bal.get("grantedAmount"))
+        remaining = optional_number(bal.get("availableAmount"))
+
+        if granted is not None and granted > 0:
+            total = granted / 1048576
+        if remaining is not None and remaining >= 0:
+            available = remaining / 1048576
+
+        # Do not present inconsistent allowance values as reliable data.
+        if total is not None and available is not None and available > total:
+            total = available = None
+
+        raw_expiry = bal.get("validTo")
+        if isinstance(raw_expiry, str) and "T" in raw_expiry:
+            try:
+                stamp = datetime.fromisoformat(raw_expiry)
+                stamp.astimezone()
+                expiry = stamp.strftime("%d.%m.%Y")
+                expiry_iso = raw_expiry
+            except (ValueError, TypeError, OverflowError, OSError):
+                pass
+
+    # Strict callers must reject records without usable account values.
+    # Enrichment callers must validate the completed record before use.
+    if (not allow_empty
+            and all(value is None for value in (total, available, billing))
+            and not expiry_iso):
+        raise InvalidDataError("No usable account values")
+
     return {
-        'total_gb': total,
-        'remaining_gb': available,
-        'credit': billing,
-        'expiry': expiry or '—',
-        'expiry_iso': bal.get('validTo', ''),
-        'updated_at': datetime.now().astimezone().isoformat(timespec='seconds'),
+        "total_gb": total,
+        "remaining_gb": available,
+        "credit": billing,
+        "expiry": expiry,
+        "expiry_iso": expiry_iso,
+        "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
+
 
 def discover_refs(payload: Any) -> list[str]:
     """Find service refs in O2's dashboard listing (no raw values are logged)."""
@@ -113,13 +161,16 @@ def is_datamanie(payload: Any) -> bool:
                for node in _walk_containers(payload))
 
 
-def parse_candidate(payload: Any, ref: str, *, auto: bool, phone: str) -> dict | None:
+def parse_candidate(payload: Any, ref: str, *, auto: bool, phone: str,
+                    allow_empty: bool = False) -> dict | None:
     """Select and parse an O2 subscription response.
 
     payload: decoded, untrusted O2 response.
     ref: subscription reference supplied by the client.
     auto: require the Datamanie tariff when automatic selection is active.
     phone: normalized Czech number, or an empty string to disable filtering.
+    allow_empty: permit an intermediate record for credit enrichment only.
+    This option never bypasses tariff or phone identity checks.
 
     Return None only for an evidenced tariff or phone mismatch.
     Missing or malformed selection evidence raises InvalidDataError.
@@ -145,8 +196,154 @@ def parse_candidate(payload: Any, ref: str, *, auto: bool, phone: str) -> dict |
             raise InvalidDataError("Missing or invalid phone identity")
         if phone not in numbers:
             return None
-    values = parse_data(payload)
+    # Preserve the default parser call for existing strict callers.
+    values = (parse_data(payload, allow_empty=True)
+              if allow_empty else parse_data(payload))
     values['dashboard_ref'] = ref
     if phone:
         values['phone'] = phone
     return values
+
+def _account_rows(payload, key):
+    """Read only the expected API collection, never unrelated nested objects."""
+    if not isinstance(payload, dict):
+        return []
+    rows = payload.get(key)
+    return rows if isinstance(rows, list) else []
+
+
+def resolve_credit_account(customers, products, dashboard_ref):
+    """Resolve the selected subscription to one verified prepaid account.
+
+    Account identifiers are temporary association metadata. Callers must
+    not persist them or include them in diagnostic output.
+    """
+    keys = ("cuRefNo", "caRefNo", "suRefNo")
+    known_customers = set()
+
+    for payload in customers:
+        for row in _account_rows(payload, "customerList"):
+            if not isinstance(row, dict):
+                continue
+            ref = row.get("cuRefNo")
+            if (row.get("customerMasterSource") == "O2PRP"
+                    and isinstance(ref, str) and ref.strip()):
+                known_customers.add(ref)
+
+    matches = set()
+
+    for payload in products:
+        for row in _account_rows(payload, "dashboardProductList"):
+            if not isinstance(row, dict):
+                continue
+            if row.get("dashboardProductRefNo") != dashboard_ref:
+                continue
+            if row.get("customerMasterSource") != "O2PRP":
+                return None
+
+            identity = tuple(row.get(key) for key in keys)
+            if not all(isinstance(value, str) and value.strip()
+                       for value in identity):
+                return None
+            matches.add(identity)
+
+    # Repeated identical responses are harmless. Conflicting identities
+    # must never be resolved by selecting the first available record.
+    if len(matches) != 1:
+        return None
+
+    identity = next(iter(matches))
+    if identity[0] not in known_customers:
+        return None
+
+    return identity
+
+
+def parse_credit_balances(payload, identity):
+    """Extract standard and bonus credit from one verified prepaid account.
+
+    Validate each balance and expiry independently. Missing or ambiguous
+    values remain unknown; a genuine zero balance remains valid.
+    Never return account association identifiers.
+    """
+    from math import isfinite
+
+    result = {
+        "credit": None,
+        "credit_expiry_iso": None,
+        "bonus_credit": None,
+        "bonus_credit_expiry_iso": None,
+    }
+
+    if not isinstance(payload, list) or identity is None:
+        return result
+
+    keys = ("cuRefNo", "caRefNo", "suRefNo")
+    matches = [
+        row for row in payload
+        if isinstance(row, dict)
+        and row.get("customerMasterSource") == "O2PRP"
+        and tuple(row.get(key) for key in keys) == identity
+    ]
+
+    # Never combine balances from different or ambiguous subscriptions.
+    if len(matches) != 1:
+        return result
+
+    balances = matches[0].get("monetaryBalances")
+    if not isinstance(balances, list):
+        return result
+
+    def read_balance(kind):
+        """Read one unambiguous monetary balance in Czech crowns."""
+        rows = [
+            row for row in balances
+            if isinstance(row, dict)
+            and row.get("monetaryBalanceType") == kind
+        ]
+        if len(rows) != 1 or rows[0].get("currency") != "CZK":
+            return None, None
+
+        row = rows[0]
+        amount = row.get("balance")
+        expiry = row.get("expiryDate")
+
+        # Validate amounts independently of their expiry timestamps.
+        if type(amount) in (int, float, str):
+            try:
+                amount = float(amount)
+                if not isfinite(amount):
+                    amount = None
+            except (ValueError, TypeError, OverflowError):
+                amount = None
+        else:
+            amount = None
+
+        # Preserve the API timezone and reject ambiguous local timestamps.
+        if isinstance(expiry, str) and "T" in expiry:
+            try:
+                stamp = datetime.fromisoformat(expiry)
+                if stamp.utcoffset() is None:
+                    expiry = None
+                else:
+                    stamp.astimezone()
+            except (ValueError, TypeError, OverflowError, OSError):
+                expiry = None
+        else:
+            expiry = None
+
+        return amount, expiry
+
+    result["credit"], result["credit_expiry_iso"] = read_balance(
+        "PRP_STANDARD"
+    )
+    result["bonus_credit"], result["bonus_credit_expiry_iso"] = read_balance(
+        "PRP_BONUS"
+    )
+
+    return result
+
+
+def parse_credit_expiry(payload, identity):
+    """Preserve the standard credit expiry interface for existing callers."""
+    return parse_credit_balances(payload, identity)["credit_expiry_iso"]

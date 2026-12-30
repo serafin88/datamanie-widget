@@ -1,6 +1,7 @@
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 pd, pb, ph = collect_all('playwright')
-a = Analysis(['app.py'], binaries=pb, datas=pd, hiddenimports=ph + collect_submodules('keyring.backends'), excludes=['PySide6.QtNetwork','PySide6.QtQuick','PySide6.QtQml','PySide6.QtPdf','PySide6.QtWebEngineCore','PySide6.QtWebEngineWidgets'])
+# Preserve help/ relative to the bundled app module for open_help().
+a = Analysis(['app.py'], binaries=pb, datas=pd + [('DatamanieWidget.ico', '.'), ('help/cs.html', 'help'), ('help/en.html', 'help')], hiddenimports=ph + collect_submodules('keyring.backends'), excludes=['PySide6.QtNetwork','PySide6.QtQuick','PySide6.QtQml','PySide6.QtPdf','PySide6.QtWebEngineCore','PySide6.QtWebEngineWidgets'])
 # The widget uses Qt Widgets, not QML. Remove optional plugin families that pull in QML/PDF.
 optional = ('virtualkeyboard','pdf','qml','quick')
 def keep(entry):

@@ -1,3 +1,151 @@
+# Test report — 1.2.0
+
+## Release candidate 1.2.0 — 2026-12-30
+
+The maintainer selected 1.2.0 for public distribution. Publication remains on HOLD
+until separately authorized. The previous Windows release was 1.1.1.
+
+Blocks A–C closed with technical acceptance on Windows 10 and 11 x64 and
+Linux Mint 27 amd64 (Cinnamon and Xfce on X11). See [Windows evidence](BLOCK_B_ACCEPTANCE.md)
+and [four-platform results](BLOCK_C_ACCEPTANCE.md).
+
+Block D ended **INCOMPLETE**. The partial report records successful integrity
+checks. Independent security and transferability assessments remain incomplete.
+See the [release strategy](ROADMAP.md#release-strategy).
+
+Block C recorded 1,439/1,439 passing Linux tests across 32 modules and 5/5 standalone scripts.
+Windows reported 1,439 tests (1,180 passed, 259 skipped) and 5/5 standalone passes.
+
+## Earlier REGRESSION-11 Linux source regression
+
+Date: 2026-12-29.
+
+Environment: Linux Mint 27 amd64, Cinnamon X11,
+Python 3.14.4, Qt xcb, PySide6 6.12.1,
+Playwright 1.66.1, keyring 25.7.0 and greenlet 3.5.6.
+
+| Check | Result |
+|---|---|
+| Permanent unittest methods | 1397/1397 PASS |
+| Failures, errors and skips | 0 |
+| Standalone regression scripts | 5/5 PASS |
+| Test inventory coverage | 36/36 |
+| Python syntax | 61/61 PASS |
+| Python source integrity | PASS |
+| Regression environment inventory | UNCHANGED |
+| Evidence manifest verification | 9/9 PASS |
+
+The initial run completed 1395 methods successfully and
+reported two errors caused by the missing PyInstaller
+archive-reader dependency. No assertion failures occurred.
+
+An isolated regression environment resolved the dependency
+without production source changes. The affected release
+safeguard tests passed 10/10 before the complete rerun.
+
+The complete rerun supersedes the initial failed execution
+for acceptance purposes. Both runs remain recorded.
+
+The reference dependency inventory is retained in
+requirements-linux-regression.lock.txt.
+
+Evidence identifier: REGRESSION-11/LINUX/03.
+
+External evidence manifest SHA-256:
+abf962a7bd79cb74aec0f3d8f2705065dce859ac9b2b533a9d66743baf8f9b61
+
+The external raw logs are maintainer evidence, not required
+inputs for reproducing the regression from the repository.
+
+The reusable Linux runner was subsequently verified under
+REGRESSION-11/LINUX/06. The complete permanent runner passed
+1397/1397 unittest methods and 5/5 standalone scripts,
+with no failures, errors or skips.
+
+The runner verified 62 Python source files, including its
+own implementation. Source and environment inventories
+remained unchanged during execution.
+
+External runner evidence manifest SHA-256:
+f453c2422cd1176db4858466c62c930dafffb1b102ca87defe2555766d9f490a
+
+These results repeat the accepted regression inventory.
+They must not be added to the earlier test total.
+
+The Qt locale fallback warning was non-fatal. Static and
+synthetic security tests do not establish effective runtime
+browser sandboxing, native CVE resistance or final package
+acceptance.
+
+Final Linux DEB acceptance is complete on Cinnamon and Xfce.
+See FINAL_ACCEPTANCE.md for artifact identity and test scope.
+Block B subsequently completed Windows regression and installer acceptance.
+Publication status: HOLD.
+
+---
+
+## Previous test report records
+
+### Historical release plan — 2026-12-29 (superseded)
+
+| Version | Status |
+|---|---|
+| 1.1.0 | Historical public Windows release |
+| 1.1.1 | Current stable public Windows release |
+| 1.2.0 | Internal development and independent audit target |
+| 1.2.1 | Planned public release following audit remediation |
+
+The approved target environments are Windows 10 and Windows 11
+x64, Linux Mint 27 Cinnamon X11 amd64 and Linux Mint 27 Xfce
+X11 amd64.
+
+The reference Linux development package 1.1.1+dev9 has passed
+practical acceptance on both approved Linux desktops.
+
+Final version 1.2.0 builds, complete native regression,
+packaged acceptance and the new independent audit remain pending.
+
+**Release status for the new development version: HOLD.**
+
+### Earlier development verification
+
+The following results belong to distinct historical checkpoints
+and must not be added together as a new regression total:
+
+| Verification | Result |
+|---|---|
+| Previous v1.1.1 final regression | 726 passed, 6 skipped, 0 failed |
+| Linux tray regression | 85/85 passed |
+| Linux uninstall-related regression | 352/352 passed |
+| Qt icon comparisons | 84/84 passed |
+| Reference dev9 Linux desktop acceptance | 2/2 accepted |
+
+Reference Linux package:
+
+    datamanie-widget_1.1.1+dev9_amd64.deb
+
+SHA-256:
+
+    498dfed6be323c41b740574ee2ecac245fde004fa9a9e0528ad7493eb4b3398a
+
+The practical Linux acceptance includes maintainer-observed
+runtime behavior and machine-verified package and cleanup checks.
+
+Optional compatibility investigations do not establish support
+for additional Linux distributions or browser packaging models.
+
+Complete current-source regression and final 1.2.0 packaged
+acceptance remain pending.
+
+## Historical records
+
+All original entries below are preserved without modification.
+Their version labels, pending tasks, audit counters and release
+decisions describe their respective historical checkpoints.
+
+They must not be interpreted as the current development status
+or as acceptance evidence for a subsequently modified build.
+
 # Practical test record (user-reported)
 
 - Windows 11 Home 26H2, build 26300.10253: TEST5 install/uninstall, TEST6 update, shared runtime diagnostic loading, icon cache refresh; TEST7 English diagnostics pending.
@@ -2056,3 +2204,55 @@ The final-build-closure.json SHA256 is
 These documents are updated after the final build.
 The installer retains its original embedded documentation.
 The final artifact and historical manifests remain unchanged.
+
+## BLOCK B.10.D - Windows frozen offline classification remediation
+
+- Original finding: the frozen application reported `other` for a confirmed offline navigation failure.
+- Diagnostic evidence: Chromium supplied `ERR_INTERNET_DISCONNECTED` without the expected `Page.goto:` prefix.
+- Correction: recognize the exact network token on the first exception line at the navigation boundary.
+- Targeted regression: 194/194 PASS (15.911 seconds).
+- Frozen candidate build: PASS.
+- Manual Windows 11 acceptance: 7/7 PASS, including online operation, offline classification, retained data, recovery and shutdown.
+- Candidate executable SHA-256: `268791887fffb3b147e23042d9676df228fa15a0353dc8460fec139ffc7f87ca`.
+- Production integration: verified identical candidate source hashes and preserved original backups.
+- Evidence: `development-tests/1.1.2/BLOCK-B/B.9/final-7476dc6a8c97414dbcdfd3374b08e73e/`.
+- Final release build and Windows 10 acceptance: pending.
+- Release status: HOLD.
+
+## Block B - Windows acceptance at closure
+
+The final Windows 1.2.0 candidate passed the controlled build,
+applicable automated regression and packaged acceptance on
+Windows 10 and Windows 11. See [Block B acceptance](BLOCK_B_ACCEPTANCE.md)
+for exact artifact identities, results and verification limitations.
+
+Earlier pending Windows acceptance statements are historical.
+Block C subsequently completed Linux revalidation. Block D ended incomplete.
+Release status: HOLD.
+
+
+## Block C - Current four-platform acceptance status
+
+Targeted Linux revalidation following Block B is complete.
+The current 1.2.0 candidates passed applicable automated
+regression and packaged acceptance on all four supported
+target environments.
+
+See [BLOCK_C_ACCEPTANCE.md](BLOCK_C_ACCEPTANCE.md) for the
+current artifact identities, verification results, evidence
+references and limitations.
+
+Earlier pending Linux revalidation statements are historical.
+The original accepted artifacts and historical evidence
+remain unchanged.
+
+Block D ended incomplete. Independent clean-clone reproduction remains unverified.
+See [release strategy](ROADMAP.md#release-strategy) for the publication decision.
+
+Release status: HOLD.
+
+Current Linux package integrity: 289/289 MD5 entries passed.
+Historical Linux module identity: 4/4 passed.
+Targeted packaged acceptance: Cinnamon 10/10 and Xfce 10/10.
+Consolidated Block C evidence inventory: 258 files verified.
+Pre-documentation source baseline: 670/670 files identical.

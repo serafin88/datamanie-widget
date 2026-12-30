@@ -23,6 +23,10 @@ class WorkerLifecycleTests(unittest.TestCase):
             check_session_before_refresh=Mock(return_value=True),
             update_status=Mock(), refresh=Mock(),
         )
+        # Mirror production authentication state.
+        self.widget._auth_protection_hold = None
+        self.widget._credentials_edit_pending = False
+        self.widget._credentials_edit_active = False
         for name in (
             '_next_fetch_generation', '_invalidate_fetch_generation',
             '_is_current_fetch', '_receive_fetch_result',
@@ -334,7 +338,7 @@ class QtWorkerLifecycleTests(unittest.TestCase):
         previous_quit = self.qt.quitOnLastWindowClosed()
         self.qt.setQuitOnLastWindowClosed(False)
         self.addCleanup(self.qt.setQuitOnLastWindowClosed, previous_quit)
-        app.write_json(app.CONFIG, dict(dashboard_ref='auto', phone='', language='cs', theme='light', paused=False, refresh_minutes=10, welcome_seen=True))
+        app.write_json(app.CONFIG, dict(dashboard_ref='auto', phone='', language='cs', theme='light', paused=False, refresh_minutes=15, welcome_seen=True))
         app.write_json(app.CACHE, self.previous)
         with patch.object(QTimer, 'singleShot'):
             self.widget = app.Widget(demo=False)
@@ -447,25 +451,25 @@ class QtWorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(w._transient_failures, count)
         self.assertEqual(w.timer.interval(), minutes * 60000)
         self.assertTrue(w.timer.isActive())
-        self.assertEqual(w.settings["refresh_minutes"], 10)
+        self.assertEqual(w.settings["refresh_minutes"], 15)
 
     def test_real_typed_backoff_saturates(self):
         kinds = app.TransientFailureKind
-        for kind, count, minutes in ((kinds.SERVER, 1, 20), (kinds.NETWORK, 2, 40), (kinds.DEADLINE, 3, 60), (kinds.SERVER, 3, 60)):
+        for kind, count, minutes in ((kinds.SERVER, 1, 30), (kinds.NETWORK, 2, 60), (kinds.DEADLINE, 3, 60), (kinds.SERVER, 3, 60)):
             self.run_backoff_worker(kind)
             self.assert_backoff(count, minutes)
         saved, status = app.read_json_object(app.CONFIG)
-        self.assertEqual((status, saved["refresh_minutes"]), ("ok", 10))
+        self.assertEqual((status, saved["refresh_minutes"]), ("ok", 15))
 
     def test_real_untyped_error_preserves_backoff(self):
         self.run_backoff_worker(app.TransientFailureKind.SERVER)
         self.run_backoff_worker()
-        self.assert_backoff(1, 20)
+        self.assert_backoff(1, 30)
 
     def test_real_valid_result_resets_backoff(self):
         self.run_backoff_worker(app.TransientFailureKind.NETWORK)
         self.run_backoff_worker(result=dict(self.previous, remaining_gb=45))
-        self.assert_backoff(0, 10)
+        self.assert_backoff(0, 15)
         cached, status = app.read_json_object(app.CACHE)
         self.assertEqual((status, cached["remaining_gb"]), ("ok", 45))
 
@@ -473,7 +477,7 @@ class QtWorkerLifecycleTests(unittest.TestCase):
         self.run_backoff_worker(app.TransientFailureKind.SERVER)
         with patch.object(app, "write_json", side_effect=OSError("Synthetic cache failure")):
             self.run_backoff_worker(result=dict(self.previous, remaining_gb=45))
-        self.assert_backoff(1, 20)
+        self.assert_backoff(1, 30)
         cached, status = app.read_json_object(app.CACHE)
         self.assertEqual((status, cached["remaining_gb"]), ("ok", 60))
         self.assertTrue(self.widget.last_error)
@@ -493,10 +497,10 @@ class QtWorkerLifecycleTests(unittest.TestCase):
         self.assertFalse(w.timer.isActive())
         self.assertEqual(w._transient_failures, 1)
         w.toggle_pause()
-        self.assert_backoff(1, 20)
+        self.assert_backoff(1, 30)
         worker.release.set()
         self.until(lambda: len(self.workers) == 3 and self.workers[2].entered.is_set())
-        self.assert_backoff(1, 20)
+        self.assert_backoff(1, 30)
         self.workers[2].release.set()
         self.until(lambda: w.fetcher is None)
 
@@ -528,7 +532,7 @@ class QtWorkerLifecycleTests(unittest.TestCase):
         self.run_backoff_worker(app.TransientFailureKind.SERVER)
         w = self.widget
         self.assertTrue(w.commit_account_selection("O2PRP.TARIFF.456", ""))
-        self.assert_backoff(0, 10)
+        self.assert_backoff(0, 15)
         self.assertFalse(app.CACHE.exists())
         self.assertEqual(w.values, {})
         saved, status = app.read_json_object(app.CONFIG)
@@ -555,6 +559,8 @@ class WidgetBackoffTests(unittest.TestCase):
         self.assertEqual({node.name for node in methods}, names)
         self.valid = dict(dashboard_ref='O2PRP.TARIFF.123', phone='', remaining_gb=60, total_gb=100)
         self.namespace = dict(Enum=Enum, Slot=Slot, diagnostic=Mock(), CACHE=Path('synthetic-unused-cache.json'), write_json=Mock(), validate_account_data=Mock(side_effect=lambda value: dict(value) if value == self.valid else None))
+        from data_validation import REFRESH_INTERVALS
+        self.namespace['REFRESH_INTERVALS'] = REFRESH_INTERVALS
         from error_types import ErrorKind
         self.namespace['ErrorKind'] = ErrorKind
         from log_manager import LogEvent
@@ -563,6 +569,9 @@ class WidgetBackoffTests(unittest.TestCase):
         exec(compile(ast.Module(body=helpers+methods, type_ignores=[]), '<production-widget-backoff>', 'exec'), self.namespace)
         self.kind = self.namespace['TransientFailureKind']
         self.p = types.SimpleNamespace(demo=False, blocked=False, paused=False, configured=True, _closing=False, _fetch_generation=7, _refresh_pending=False, fetcher=None, fetching=True, interval=10, _transient_failures=0, timer=Mock(), settings=dict(refresh_minutes=10, paused=False, dashboard_ref='auto', phone=''), sender=Mock(return_value=None), set_error=Mock(), check_session_before_refresh=Mock(return_value=True), persist_preferences=Mock(), update_status=Mock(), update_values=Mock(), refresh=Mock(), updated=Mock(), values={}, last_error=False, error_label='')
+        self.p._auth_protection_hold = None
+        self.p._credentials_edit_pending = False
+        self.p._credentials_edit_active = False
         for name in names:
             setattr(self.p, name, types.MethodType(self.namespace[name], self.p))
 

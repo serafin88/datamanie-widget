@@ -1,0 +1,98 @@
+.TH DATAMANIE-WIDGET 1 "December 2026" "Datamanie Widget" "User Commands"
+.SH NAME
+datamanie-widget \- desktop widget for O2 Datamanie accounts
+.SH SYNOPSIS
+.B datamanie-widget
+.RI [ options ]
+.SH DESCRIPTION
+Datamanie Widget displays account balance and validity information
+in a desktop widget.
+.PP
+The native Linux package uses system Chromium and a private
+Playwright runtime with system Node.js.
+Account credentials are stored through the system credential
+storage service.
+.SH OPTIONS
+.TP
+.B \-\-help
+Display command-line help and exit.
+.TP
+.B \-\-demo
+Display sample data without account network access.
+.TP
+.B \-\-visible\-browser
+Display the browser during login for troubleshooting.
+.TP
+.B \-\-install\-startup
+Enable automatic application startup at desktop login.
+.TP
+.B \-\-remove\-startup
+Disable automatic application startup at desktop login.
+.TP
+.B \-\-uninstall
+Open the native Linux package removal dialog.
+This option must be used without other action options.
+.SH REQUIREMENTS
+A compatible graphical desktop environment, system Chromium,
+Node.js, Python, Qt and an available system credential storage
+service are required.
+.PP
+The Chromium sandbox must remain enabled.
+.PP
+See the distributed system requirements for supported
+environments and dependency versions.
+.SH UNINSTALLATION
+Use the Uninstall Datamanie Widget application menu entry or
+.B datamanie-widget \-\-uninstall
+from the current user's graphical session.
+Close the running widget before starting removal.
+.PP
+The dialog offers a choice between retaining general preferences
+and removing all application profile data.
+Both choices remove stored account credentials, sessions, cached
+account data, diagnostic logs and automatic startup registration.
+Retained preferences are limited to language, theme, widget scale,
+refresh interval and widget visibility.
+.PP
+After successful user-data cleanup, the application opens a terminal
+and invokes sudo with apt-get remove or apt-get purge.
+Automatic dependency removal is not requested.
+Administrator authorization may be required.
+.PP
+Cancelling or failing the package-manager operation after cleanup
+does not restore deleted user data.
+Starting the terminal does not confirm successful package removal.
+.PP
+The graphical removal procedure requires an installed native package,
+an unprivileged graphical session, an available credential storage
+service, sudo, apt-get, dpkg-query and a compatible
+x-terminal-emulator supporting command execution with separate
+arguments.
+.PP
+Direct removal or purging through APT does not perform this
+application-level cleanup.
+Other users' profiles and credential stores are not cleaned by
+the graphical removal procedure.
+.SH FILES
+.TP
+.I /usr/bin/datamanie-widget
+Native application launcher.
+.TP
+.I /usr/lib/datamanie-widget/
+Application and private runtime files.
+.TP
+.I /usr/share/doc/datamanie-widget/
+Distributed documentation and license information.
+.TP
+.I ~/.config/datamanie-widget/
+Per-user application configuration and runtime data.
+.SH NOTES
+Disable automatic startup in a development installation before
+switching to the native package.
+Existing development startup entries are not automatically
+rewritten by the package installer.
+.SH AUTHOR
+Tomáš Vafek (serafin88).
+.SH SEE ALSO
+.UR https://github.com/serafin88/datamanie-widget
+.UE

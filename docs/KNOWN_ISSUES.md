@@ -1,3 +1,57 @@
+# Known issues and limitations
+
+## Release candidate 1.2.0 — 2026-12-30
+
+The maintainer selected 1.2.0 for public distribution. Publication remains on HOLD
+until separately authorized. The previous Windows release was 1.1.1.
+
+Blocks A–C closed with technical acceptance on Windows 10 and 11 x64 and
+Linux Mint 27 amd64 (Cinnamon and Xfce on X11). See [Windows evidence](BLOCK_B_ACCEPTANCE.md)
+and [four-platform results](BLOCK_C_ACCEPTANCE.md).
+
+Block D ended **INCOMPLETE**. The partial report records successful integrity
+checks. Independent security and transferability assessments remain incomplete.
+See the [release strategy](ROADMAP.md#release-strategy).
+
+### Current development limitations
+
+- Email/password authentication has been tested with one O2 account.
+- The unofficial O2 interface may change without notice.
+- Linux support is limited to the approved Mint 27 X11 environments.
+- Other Linux distributions, Wayland, Chromium Snap and RPM
+  packaging are outside the approved support scope.
+- Dependency minimums do not guarantee compatibility with all
+  future dependency versions.
+- Automatic login or fingerprint authentication may leave
+  the Linux credential store locked.
+- Linux window activation remains subject to window-manager policy.
+- Project-generated Windows executables remain unsigned.
+- Two builds of the accepted Linux DEB were byte-identical
+  in the same environment. Independent clean-clone and
+  cross-environment reproducibility remain unverified.
+- Technical acceptance covers the recorded scenarios only. The final Windows 11 run was targeted.
+- Live authentication acceptance is limited to the tested account
+  and does not establish compatibility with every O2 account.
+- The accepted Linux DEB predates subsequent documentation and
+  build-tool additions. Its recorded identity remains unchanged.
+- Effective browser sandbox enforcement and native dependency
+  vulnerability exposure require independent security review.
+
+Historical native dependency risks require reassessment against
+the actual dependencies and payload of the new builds.
+
+No historical vulnerability is declared fixed merely because
+the application or platform version has changed.
+
+## Historical records
+
+All original entries below are preserved without modification.
+Their version labels, pending tasks, audit counters and release
+decisions describe their respective historical checkpoints.
+
+They must not be interpreted as the current development status
+or as acceptance evidence for a subsequently modified build.
+
 # Known limitations
 Unofficial O2 interface may change; only one prepaid 100 GB account and email/password tested. Unsigned installer may trigger SmartScreen. Native Windows dialogs can follow OS language. DPI workaround may briefly clip or shift the widget. Linux not supported in this release.
 
@@ -1361,3 +1415,42 @@ These boundaries are retained for formal D.3 acceptance.
 
 The generic network failure message observed during offline testing
 is deferred to ROADMAP 02. Last valid data remained available.
+
+## Block B - Windows acceptance at closure
+
+The final Windows 1.2.0 candidate passed the controlled build,
+applicable automated regression and packaged acceptance on
+Windows 10 and Windows 11. See [Block B acceptance](BLOCK_B_ACCEPTANCE.md)
+for exact artifact identities, results and verification limitations.
+
+Earlier pending Windows acceptance statements are historical.
+Block C subsequently completed Linux revalidation. Block D ended incomplete.
+Release status: HOLD.
+
+
+## Block C - Current four-platform acceptance status
+
+Targeted Linux revalidation following Block B is complete.
+The current 1.2.0 candidates passed applicable automated
+regression and packaged acceptance on all four supported
+target environments.
+
+See [BLOCK_C_ACCEPTANCE.md](BLOCK_C_ACCEPTANCE.md) for the
+current artifact identities, verification results, evidence
+references and limitations.
+
+Earlier pending Linux revalidation statements are historical.
+The original accepted artifacts and historical evidence
+remain unchanged.
+
+Block D ended incomplete. Independent clean-clone reproduction remains unverified.
+See [release strategy](ROADMAP.md#release-strategy) for the publication decision.
+
+Release status: HOLD.
+
+Block C required no production code, test implementation or
+dependency changes. Previously documented limitations and
+accepted residual risks remain applicable.
+
+Targeted revalidation does not establish the absence of
+additional defects or security findings.

@@ -1,4 +1,4 @@
-﻿#define AppVersion "1.1.1"
+﻿#define AppVersion "1.2.0"
 [Setup]
 AppId=DatamanieWidget
 AppName=Datamanie Widget
@@ -12,6 +12,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 DisableProgramGroupPage=yes
+UsePreviousTasks=no
 OutputDir=installer-output
 OutputBaseFilename=DatamanieWidget-Setup-{#AppVersion}
 Compression=lzma2
@@ -28,10 +29,12 @@ Name: "cs"; MessagesFile: "compiler:Languages\Czech.isl"
 [CustomMessages]
 cs.Desktop=Vytvořit zástupce na ploše
 en.Desktop=Create a desktop shortcut
+cs.Autostart=Spouštět Datamanie Widget automaticky s Windows
+en.Autostart=Start Datamanie Widget automatically with Windows
 cs.Launch=Spustit Datamanie Widget
 en.Launch=Launch Datamanie Widget
-cs.Keep=Chcete zachovat pouze neosobní nastavení vzhledu a intervalu? Přihlašovací údaje, relace a data budou odstraněny vždy.
-en.Keep=Would you like to keep only non-personal appearance and interval settings? Credentials, session and cached data are always removed.
+cs.Keep=Chcete zachovat nastavení widgetu pro případnou další instalaci?%n%nPřihlašovací údaje, relace a uložená data budou odstraněny.
+en.Keep=Would you like to keep the widget settings for a possible future installation?%n%nCredentials, sessions and cached data will be removed.
 cs.CleanupFailed=Odstranění uživatelských dat se nezdařilo. Ukončete widget a zkuste odinstalaci znovu.
 en.CleanupFailed=User data cleanup failed. Close the widget and retry uninstall.
 cs.Yes=Ano
@@ -48,8 +51,16 @@ cs.RuntimeMissing=Je vyžadován Microsoft Visual C++ Redistributable x64 (14.51
 en.RuntimeMissing=Microsoft Visual C++ Redistributable x64 (14.51.36247 or newer) is required. Open the official download page? Then run Setup again.
 cs.EdgeMissing=Je vyžadován Microsoft Edge (stabilní verze). Otevřít oficiální stránku pro stažení? Poté spusťte instalaci znovu.
 en.EdgeMissing=Microsoft Edge (stable channel) is required. Open the official download page? Then run Setup again.
+cs.SecurityNoticeTitle=Bezpečnostní upozornění
+en.SecurityNoticeTitle=Security notice
+cs.SecurityNoticeDescription=Informace o digitálním podpisu a bezpečném stažení.
+en.SecurityNoticeDescription=Information about digital signing and download safety.
+cs.SecurityNoticeText=Instalátor a spustitelné soubory aplikace vytvořené projektem nejsou digitálně podepsané.%n%nWindows SmartScreen může zobrazit upozornění. Bezpečnostní zásady mohou instalaci odmítnout.%n%nKontrolní součty SHA-256 ověřují integritu souborů, nikoliv totožnost vydavatele.%n%nStahujte pouze z oficiálních vydání projektu a ověřte kontrolní součty.%n%nKvůli instalaci nevypínejte Windows Defender, SmartScreen ani jiné bezpečnostní ochrany.
+en.SecurityNoticeText=The project-generated installer and application executables are not digitally signed.%n%nWindows SmartScreen may display a warning. Security policies may reject installation.%n%nSHA-256 checksums verify file integrity, not publisher identity.%n%nDownload only from official project releases and verify the checksums.%n%nDo not disable Windows Defender, SmartScreen or other security protections to install the application.
 [Tasks]
-Name: "desktopicon"; Description: "{cm:Desktop}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:Desktop}"
+Name: "autostart"; Description: "{cm:Autostart}"; Check: DefaultStartupEnabled
+Name: "autostart"; Description: "{cm:Autostart}"; Flags: unchecked; Check: not DefaultStartupEnabled
 [Files]
 Source: "dist\DatamanieWidget\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [InstallDelete]
@@ -61,7 +72,7 @@ Type: filesandordirs; Name: "{app}\_internal"
 Type: filesandordirs; Name: "{app}\licenses\native\mesa-11.2.2"
 Type: filesandordirs; Name: "{app}\licenses\native\llvm-3.6.2.src"
 [Registry]
-Root: HKCU; Subkey: "Software\DatamanieWidget"; ValueType: string; ValueName: "InitialLanguage"; ValueData: "{language}"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\DatamanieWidget"; ValueType: string; ValueName: "InitialLanguage"; ValueData: "{language}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 [Icons]
 Name: "{group}\Datamanie Widget"; Filename: "{app}\DatamanieWidget.exe"
 Name: "{group}\Uninstall Datamanie Widget"; Filename: "{uninstallexe}"
@@ -69,8 +80,24 @@ Name: "{userdesktop}\Datamanie Widget"; Filename: "{app}\DatamanieWidget.exe"; T
 [Run]
 Filename: "{app}\DatamanieWidget.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
 [Code]
+const
+  WidgetRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  WidgetUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\DatamanieWidget_is1';
+  WidgetRunName = 'DatamanieWidget';
+
+function DefaultStartupEnabled(): Boolean;
 var
-  LegacyStartup: Boolean;
+  InstalledPath, RunValue: String;
+begin
+  Result := not RegKeyExists(HKCU, WidgetUninstallKey);
+  if Result then Exit;
+  if not RegQueryStringValue(HKCU, WidgetUninstallKey, 'Inno Setup: App Path', InstalledPath) then Exit;
+  if InstalledPath = '' then Exit;
+  if not RegQueryStringValue(HKCU, WidgetRunKey, WidgetRunName, RunValue) then Exit;
+  InstalledPath := AddBackslash(InstalledPath);
+  Result := (CompareText(RunValue, '"' + InstalledPath + 'DatamanieWidget.exe"') = 0) or
+    (CompareText(RunValue, '"' + InstalledPath + 'DatamanieWidget\DatamanieWidget.exe"') = 0);
+end;
 
 { Explicit labels avoid the Windows UI language in our own confirmations. }
 function LocalizedConfirm(const Caption, Question: String): Integer;
@@ -181,24 +208,36 @@ begin
   end;
 end;
 
+{ Inform interactive users about the accepted unsigned-distribution risk.
+  This informational page does not alter prerequisite checks,
+  installation decisions or unattended installation behavior. }
+procedure InitializeWizard();
+begin
+  if WizardSilent then Exit;
+
+  CreateOutputMsgPage(
+    wpWelcome,
+    CustomMessage('SecurityNoticeTitle'),
+    CustomMessage('SecurityNoticeDescription'),
+    CustomMessage('SecurityNoticeText'));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  OldExe, OldDebug, RunValue, RunKey: String;
+  OldExe, OldDebug: String;
 begin
-  RunKey := 'Software\Microsoft\Windows\CurrentVersion\Run';
   OldExe := ExpandConstant('{app}\DatamanieWidget\DatamanieWidget.exe');
   OldDebug := ExpandConstant('{app}\DatamanieWidget\DatamanieWidgetDebug.exe');
-  if CurStep = ssInstall then
-  begin
-    LegacyStartup := False;
-    if RegQueryStringValue(HKCU, RunKey, 'DatamanieWidget', RunValue) then
-      LegacyStartup := CompareText(RunValue, '"' + OldExe + '"') = 0;
-  end;
   if CurStep = ssPostInstall then
   begin
-    if LegacyStartup then
-      if not RegWriteStringValue(HKCU, RunKey, 'DatamanieWidget', '"' + ExpandConstant('{app}\DatamanieWidget.exe') + '"') then
-        RaiseException('Could not migrate widget autostart.');
+    if WizardIsTaskSelected('autostart') then
+    begin
+      if not RegWriteStringValue(HKCU, WidgetRunKey, WidgetRunName, '"' + ExpandConstant('{app}\DatamanieWidget.exe') + '"') then
+        RaiseException('Could not enable widget autostart.');
+    end
+    else if RegValueExists(HKCU, WidgetRunKey, WidgetRunName) then
+      if not RegDeleteValue(HKCU, WidgetRunKey, WidgetRunName) then
+        RaiseException('Could not disable widget autostart.');
     { Remove only the known legacy distribution, after the new files exist. }
     if FileExists(OldExe) and FileExists(OldDebug) and DirExists(ExpandConstant('{app}\DatamanieWidget\_internal')) then
       if not DelTree(ExpandConstant('{app}\DatamanieWidget'), True, True, True) then

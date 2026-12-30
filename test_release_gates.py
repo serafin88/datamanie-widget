@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import shutil
 import unittest
 from unittest.mock import patch
 
 import collect_licenses
 import release_gates
+import verify_runtime
 
 
 class ReleaseGateTests(unittest.TestCase):
@@ -99,6 +101,114 @@ class ReleaseGateTests(unittest.TestCase):
         with patch.object(collect_licenses, "DIST", self.root):
             with self.assertRaises(SystemExit):
                 collect_licenses.verify_optional_tomli_absent()
+
+
+
+class HelpPayloadTests(unittest.TestCase):
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.source = self.root / "source"
+        self.dist = self.root / "dist"
+
+    # Build a synthetic onedir layout without invoking PyInstaller.
+    # These fixtures test the validator, not a real packaged application.
+    def prepare(self):
+        self.source.mkdir()
+        self.dist.mkdir()
+        for language in ("cs", "en"):
+            relative = Path("help") / (language + ".html")
+            content = ("Synthetic help " + language).encode("ascii")
+            for path in (
+                self.source / relative,
+                self.dist / "_internal" / relative,
+            ):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+
+    def verify(self):
+        verify_runtime.verify_help_payload(
+            self.source, self.dist
+        )
+
+    def negative_cases(self, mutation, message):
+        for language in ("cs", "en"):
+            with self.subTest(language=language):
+                self.prepare()
+                try:
+                    relative = Path("help") / (language + ".html")
+                    mutation(
+                        self.source / relative,
+                        self.dist / "_internal" / relative,
+                    )
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        self.verify()
+                finally:
+                    shutil.rmtree(self.source)
+                    shutil.rmtree(self.dist)
+
+    def test_help_payload_valid(self):
+        self.prepare()
+        self.verify()
+
+    def test_help_payload_missing_distribution(self):
+        self.negative_cases(
+            lambda source, destination: destination.unlink(),
+            "Missing help payload file",
+        )
+
+    def test_help_payload_missing_source(self):
+        self.negative_cases(
+            lambda source, destination: source.unlink(),
+            "Missing help payload file",
+        )
+
+    def test_help_payload_modified(self):
+        self.negative_cases(
+            lambda source, destination: destination.write_bytes(
+                b"Modified"
+            ),
+            "Help payload hash mismatch",
+        )
+
+    def test_help_payload_wrong_location(self):
+        def mutation(source, destination):
+            destination.rename(self.dist / destination.name)
+
+        self.negative_cases(
+            mutation, "Missing help payload file"
+        )
+
+    def test_help_payload_link_rejected(self):
+        def mutation(source, destination):
+            destination.unlink()
+            destination.write_bytes(source.read_bytes())
+
+        for language in ("cs", "en"):
+            with self.subTest(language=language):
+                self.prepare()
+                try:
+                    path = (
+                        self.dist / "_internal" / "help"
+                        / (language + ".html")
+                    )
+                    original = Path.is_symlink
+
+                    def simulated_link(current):
+                        return current == path or original(current)
+
+                    with patch.object(
+                        Path, "is_symlink", simulated_link
+                    ):
+                        with self.assertRaisesRegex(
+                            RuntimeError, "Linked help payload path"
+                        ):
+                            self.verify()
+                finally:
+                    shutil.rmtree(self.source)
+                    shutil.rmtree(self.dist)
 
 
 if __name__ == "__main__":

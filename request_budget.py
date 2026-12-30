@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import time
+from contextlib import contextmanager
 from typing import Callable
 
 
@@ -23,6 +24,8 @@ class RequestBudget:
         self._clock = clock
         self._interrupted = interrupted
         self._deadline = clock() + seconds
+        # Manual verification may suspend the ordinary budget once.
+        self._manual_verification_used = False
 
     def checkpoint(self) -> None:
         """Stop before further work when cancelled or out of time."""
@@ -30,6 +33,33 @@ class RequestBudget:
             raise RequestCancelled("Request cancelled")
         if self._clock() >= self._deadline:
             raise RequestDeadlineExceeded("Request deadline exceeded")
+
+    @contextmanager
+    def manual_verification(self):
+        """Provide one bounded manual verification window.
+
+        Suspend only the ordinary deadline during this explicit phase.
+        Share the cancellation callback and monotonic clock.
+        Restore the remaining ordinary budget even on failure.
+        """
+        remaining = self.remaining_seconds()
+
+        if self._manual_verification_used:
+            raise RuntimeError("Manual verification already used")
+
+        self._manual_verification_used = True
+
+        # Switch the deadline on the shared object so existing browser
+        # callbacks observe the same bounded manual verification window.
+        self._deadline = self._clock() + 300
+
+        try:
+            yield self
+            self.checkpoint()
+        finally:
+            # Time spent on manual verification must not consume
+            # or replenish the remaining ordinary request budget.
+            self._deadline = self._clock() + remaining
 
     def remaining_seconds(self) -> float:
         """Return the remaining positive time or raise a terminal exception."""

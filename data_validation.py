@@ -7,6 +7,11 @@ from datetime import datetime
 from pathlib import Path
 
 
+# Limit automatic refresh frequency to reduce service request volume.
+REFRESH_INTERVALS = (15, 30, 60)
+DEFAULT_REFRESH_MINUTES = REFRESH_INTERVALS[0]
+
+
 def _unique_object(pairs):
     # Duplicate keys must not silently override security-sensitive settings.
     result = {}
@@ -53,7 +58,7 @@ def validate_settings(data: dict, status: str, initial_language: str = "cs") -> 
     result["theme"] = theme if theme in ("light", "dark") else "light"
     for key, allowed, default in (
         ("widget_scale", (50, 75, 100, 125, 150, 175, 200), 100),
-        ("refresh_minutes", (5, 10, 15, 30, 60), 15),
+        ("refresh_minutes", REFRESH_INTERVALS, DEFAULT_REFRESH_MINUTES),
     ):
         value = data.get(key, default)
         result[key] = value if type(value) is int and value in allowed else default
@@ -61,6 +66,7 @@ def validate_settings(data: dict, status: str, initial_language: str = "cs") -> 
         ("paused", False, True),
         ("diagnostics_enabled", False, False),
         ("welcome_seen", False, False),
+        ("hide_widget", False, False),
     ):
         value = data.get(key, default)
         result[key] = value if type(value) is bool else invalid
@@ -146,18 +152,12 @@ def _parse_timestamp(value):
 
 
 def validate_account_data(data):
-    """Validate a complete account record independently of session eligibility."""
-    # Reject the complete record rather than displaying partially trusted account data.
+    """Validate account identity and independently available account values."""
     if not isinstance(data, dict):
         return {}
+
+    # Identity and update metadata remain mandatory.
     try:
-        total = _finite_number(data["total_gb"])
-        remaining = _finite_number(data["remaining_gb"])
-        if not total > 0 or not 0 <= remaining <= total:
-            raise ValueError("Invalid allowance")
-        credit = data.get("credit")
-        if credit is not None:
-            credit = _finite_number(credit, allow_string=True)
         updated = data["updated_at"]
         _parse_timestamp(updated)
         ref = data["dashboard_ref"]
@@ -166,26 +166,103 @@ def validate_account_data(data):
         phone = data.get("phone", "")
         if not isinstance(phone, str) or not (phone == "" or re.fullmatch(r"420[0-9]{9}", phone)):
             raise ValueError("Invalid phone filter")
-        expiry_iso = data.get("expiry_iso")
-        expiry = data.get("expiry")
-        if expiry_iso not in (None, ""):
-            end = _parse_timestamp(expiry_iso)
-            expiry = end.strftime("%d.%m.%Y")
-        elif expiry in (None, "", chr(8212)):
-            expiry_iso = ""
-            expiry = chr(8212)
-        else:
-            if not isinstance(expiry, str):
-                raise ValueError("Invalid expiry date")
-            expiry = datetime.strptime(expiry.replace(" ", ""), "%d.%m.%Y").strftime("%d.%m.%Y")
-            expiry_iso = ""
-        result = dict(total_gb=total, remaining_gb=remaining, credit=credit,
-                      expiry=expiry, expiry_iso=expiry_iso, updated_at=updated, dashboard_ref=ref)
-        if phone:
-            result["phone"] = phone
-        return result
     except (KeyError, ValueError, TypeError, OverflowError, OSError):
         return {}
+
+    def optional_number(key, allow_string=False):
+        """Keep valid zero values distinct from unavailable values."""
+        try:
+            return _finite_number(data.get(key), allow_string=allow_string)
+        except (ValueError, TypeError, OverflowError):
+            return None
+
+    def optional_timestamp(value):
+        """Discard invalid optional timestamps without rejecting other fields."""
+        try:
+            return _parse_timestamp(value)
+        except (ValueError, TypeError, OverflowError, OSError):
+            return None
+
+    total = optional_number("total_gb")
+    remaining = optional_number("remaining_gb")
+    credit = optional_number("credit", allow_string=True)
+
+    # Monetary balances may be positive, zero or negative.
+    # Missing legacy cache fields remain unknown rather than zero.
+    bonus_credit = optional_number("bonus_credit", allow_string=True)
+
+    # Preserve the independently reported tile amount without assuming
+    # that it represents either standard credit or a combined balance.
+    credit_reported = optional_number("credit_reported", allow_string=True)
+
+    if not any(key in data for key in (
+            "credit_reported", "bonus_credit", "bonus_credit_expiry_iso")):
+        credit_reported = credit
+        credit = None
+
+    if total is not None and total <= 0:
+        total = None
+    if remaining is not None and remaining < 0:
+        remaining = None
+
+    # Conflicting allowance values cannot establish a reliable ratio.
+    if total is not None and remaining is not None and remaining > total:
+        total = remaining = None
+
+    expiry_iso = data.get("expiry_iso")
+    expiry = chr(8212)
+
+    if expiry_iso not in (None, ""):
+        end = optional_timestamp(expiry_iso)
+        if end is not None:
+            expiry = end.strftime("%d.%m.%Y")
+        else:
+            expiry_iso = ""
+    else:
+        expiry_iso = ""
+        # Preserve compatibility with caches containing only a legacy date.
+        legacy = data.get("expiry")
+        if isinstance(legacy, str):
+            try:
+                expiry = datetime.strptime(
+                    legacy.replace(" ", ""), "%d.%m.%Y"
+                ).strftime("%d.%m.%Y")
+            except ValueError:
+                pass
+
+    credit_expiry_iso = data.get("credit_expiry_iso")
+    if optional_timestamp(credit_expiry_iso) is None:
+        credit_expiry_iso = None
+
+    # Standard and bonus credit may expire at different times.
+    bonus_credit_expiry_iso = data.get("bonus_credit_expiry_iso")
+    if optional_timestamp(bonus_credit_expiry_iso) is None:
+        bonus_credit_expiry_iso = None
+
+    # Metadata alone does not constitute a successful account update.
+    if (all(value is None for value in (
+            total, remaining, credit, credit_expiry_iso,
+            bonus_credit, bonus_credit_expiry_iso, credit_reported))
+            and expiry == chr(8212)):
+        return {}
+
+    result = dict(
+        total_gb=total,
+        remaining_gb=remaining,
+        credit=credit,
+        expiry=expiry,
+        expiry_iso=expiry_iso,
+        credit_expiry_iso=credit_expiry_iso,
+        credit_reported=credit_reported,
+        bonus_credit=bonus_credit,
+        bonus_credit_expiry_iso=bonus_credit_expiry_iso,
+        updated_at=updated,
+        dashboard_ref=ref,
+    )
+    if phone:
+        result["phone"] = phone
+    return result
+
 
 def validate_refresh_session(active, saved, status, credential_status, account_artifacts):
     'Evaluate refresh eligibility without adopting externally modified account settings.'

@@ -1,3 +1,51 @@
+# Release checklist
+
+## Release candidate 1.2.0 — 2026-12-30
+
+The maintainer selected 1.2.0 for public distribution. Publication remains on HOLD
+until separately authorized. The previous Windows release was 1.1.1.
+
+Blocks A–C closed with technical acceptance on Windows 10 and 11 x64 and
+Linux Mint 27 amd64 (Cinnamon and Xfce on X11). See [Windows evidence](BLOCK_B_ACCEPTANCE.md)
+and [four-platform results](BLOCK_C_ACCEPTANCE.md).
+
+Block D ended **INCOMPLETE**. The partial report records successful integrity
+checks. Independent security and transferability assessments remain incomplete.
+See the [release strategy](ROADMAP.md#release-strategy).
+
+### Version 1.2.0 preparation checklist
+
+- [x] Reference Linux dev9 acceptance on Cinnamon X11.
+- [x] Reference Linux dev9 acceptance on Xfce X11.
+- [x] Optional Linux compatibility investigations closed.
+- [x] Approved platform scope established.
+- [x] Coordinate application and installer version 1.2.0.
+- [ ] Verify the final documentation diff against the release worktree.
+- [x] Add bilingual Windows installer warning at source level.
+- [ ] Verify compiled installer warning, languages, DPI and silent mode.
+- [x] Complete native Linux regression.
+- [x] Build and verify the final Linux DEB.
+- [x] Accept final DEB on Cinnamon and Xfce.
+- [x] Complete Windows regression (1,180 passed, 259 skipped).
+- [x] Review build dependency and privacy inventories within Block B.
+- [x] Complete controlled installer build and payload checks.
+- [x] Complete targeted Windows 11 acceptance (10/10).
+- [x] Complete Windows 10 acceptance (40/40).
+- [x] Consolidate evidence and prepare the original audit snapshot.
+- Independent audit ended INCOMPLETE. No independent clearance was issued.
+- [ ] Verify independent project takeover from a clean Git clone.
+
+Record remaining verification gaps before publication. Preserve the accepted artifact hashes.
+
+## Historical records
+
+All original entries below are preserved without modification.
+Their version labels, pending tasks, audit counters and release
+decisions describe their respective historical checkpoints.
+
+They must not be interpreted as the current development status
+or as acceptance evidence for a subsequently modified build.
+
 # Release gates — 1.1.0 (historical checklist and post-release addendum)
 
 The checkboxes below preserve the maintainer's originally recorded release preparations. They are **not** independent validation of the published executable. The release was publicly published on 24 December 2026; the earlier pending-publication status is superseded by [the addendum](RELEASE_STATUS_1.1.0.md).
@@ -1599,3 +1647,46 @@ the accepted validation counters.
 - Separate maintainer authorization for publication.
 
 No commit, push, tag or release is authorized.
+
+## Block B - Windows acceptance at closure
+
+The final Windows 1.2.0 candidate passed the controlled build,
+applicable automated regression and packaged acceptance on
+Windows 10 and Windows 11. See [Block B acceptance](BLOCK_B_ACCEPTANCE.md)
+for exact artifact identities, results and verification limitations.
+
+Earlier pending Windows acceptance statements are historical.
+Block C subsequently completed Linux revalidation. Block D ended incomplete.
+Release status: HOLD.
+
+
+## Block C - Current four-platform acceptance status
+
+Targeted Linux revalidation following Block B is complete.
+The current 1.2.0 candidates passed applicable automated
+regression and packaged acceptance on all four supported
+target environments.
+
+See [BLOCK_C_ACCEPTANCE.md](BLOCK_C_ACCEPTANCE.md) for the
+current artifact identities, verification results, evidence
+references and limitations.
+
+Earlier pending Linux revalidation statements are historical.
+The original accepted artifacts and historical evidence
+remain unchanged.
+
+Block D ended incomplete. Independent clean-clone reproduction remains unverified.
+See [release strategy](ROADMAP.md#release-strategy) for the publication decision.
+
+Release status: HOLD.
+
+- [x] Final Windows regression and controlled installer build.
+- [x] Windows 10 and Windows 11 packaged acceptance.
+- [x] Targeted Linux regression and repeated DEB build.
+- [x] Cinnamon X11 and Xfce X11 packaged revalidation.
+- [x] Technical evidence consolidation.
+- [x] Original audit snapshot prepared.
+- Block D ended INCOMPLETE. No remediation stage was opened.
+- [ ] Verify that release assets match the Block B and C checksums.
+- [ ] Identify the exact release source revision and document differences from the build inputs.
+- [ ] Separate publication authorization.

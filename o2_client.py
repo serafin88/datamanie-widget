@@ -9,9 +9,16 @@ from enum import Enum
 from error_types import ErrorKind, OperationError
 from contextlib import contextmanager
 from pathlib import Path
-from o2_auth import get_credentials, login_automatically, is_trusted_origin
+from o2_auth import (
+    get_credentials, login_automatically, is_trusted_origin,
+    require_no_auth_protection, wait_for_manual_verification,
+)
 from request_budget import RequestBudget, RequestCancelled, RequestDeadlineExceeded
-from o2_parser import response_shape, discover_refs, parse_data, phone_numbers, is_datamanie, parse_candidate
+from o2_parser import (
+    response_shape, discover_refs, parse_data, phone_numbers,
+    is_datamanie, parse_candidate, resolve_credit_account,
+    parse_credit_balances,
+)
 from log_manager import LogEvent
 from data_validation import read_json_object
 
@@ -160,8 +167,8 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
         raise OperationError(ErrorKind.MISSING_CREDENTIALS, 'Chybí přihlášení')
     budget.checkpoint()
     from collections import deque
-    from urllib.parse import urlparse
-    from playwright.sync_api import sync_playwright
+    from urllib.parse import urlparse, urlencode
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
     _prepare_browser_profile(root / 'browser-profile')
     budget.checkpoint()
@@ -174,8 +181,12 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
             'chromium_sandbox': True,
             'viewport': {'width': 1050, 'height': 800},
         }
+        # Use the full browser engine in both visible and headless modes.
+        # Linux uses the distribution-managed Chromium executable.
         if sys.platform == 'win32':
             browser_options['channel'] = 'msedge'
+        elif sys.platform == 'linux':
+            browser_options['executable_path'] = '/usr/bin/chromium'
         try:
             context = p.chromium.launch_persistent_context(
                 str(root / 'browser-profile'), timeout=budget.timeout_ms(30000), **browser_options
@@ -186,12 +197,19 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
             budget.checkpoint()
             if sys.platform == 'win32':
                 raise OperationError(ErrorKind.BROWSER_ERROR, 'Nepodařilo se spustit Edge: ' + str(exc)) from exc
-            raise OperationError(ErrorKind.BROWSER_ERROR, 'Chybí Chromium: python -m playwright install chromium') from exc
+            raise OperationError(ErrorKind.BROWSER_ERROR, 'Nepodařilo se spustit systémové Chromium') from exc
         primary_error = False
         try:
             budget.checkpoint()
             page = context.pages[0] if context.pages else context.new_page()
             observed = []
+            # Keep account association payloads in worker-local memory only.
+            # Never include these identifiers in diagnostics or cached data.
+            account_responses = {
+                'customers': [],
+                'dashboard-products': [],
+                'open-balances': [],
+            }
             diagnosed_shapes = set()
             auto = not dashboard_ref or dashboard_ref.lower() == 'auto'
             selected_ref = None if auto else dashboard_ref
@@ -251,10 +269,17 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                         ref = match.group(1)
                         if selected_ref and ref != selected_ref:
                             return
-                    elif parsed.path.rstrip("/") == "/api/bffgw-crm/dashboard-products":
-                        ref = None
                     else:
-                        return
+                        # Accept only explicitly recognized account endpoints.
+                        # Origin, HTTP status and redirect checks apply above.
+                        account_endpoint = {
+                            '/api/bffgw-crm/customers': 'customers',
+                            '/api/bffgw-crm/dashboard-products': 'dashboard-products',
+                            '/api/bffgw-crmfin/open-balances': 'open-balances',
+                        }.get(parsed.path.rstrip('/'))
+                        if account_endpoint is None:
+                            return
+                        ref = account_endpoint
                     budget.checkpoint()
                     request = response.request
                     if request not in seen_requests:
@@ -299,7 +324,7 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                     try:
                         payload = response.json()
                         checkpoint()
-                        if ref is not None:
+                        if ref not in account_responses:
                             shape = response_shape(payload)
                             checkpoint()
                             add_candidate(ref)
@@ -308,10 +333,15 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                                 diagnosed_shapes.add(shape)
                                 diagnostic(LogEvent.WEB_RESPONSE, shape=shape)
                         else:
-                            refs = list(discover_refs(payload))
-                            checkpoint()
-                            for discovered_ref in refs:
-                                add_candidate(discovered_ref)
+                            # Retain completed account responses for exact
+                            # association with the selected subscription.
+                            # Do not log their contents or persist them.
+                            account_responses[ref].append(payload)
+                            if ref == 'dashboard-products':
+                                refs = list(discover_refs(payload))
+                                checkpoint()
+                                for discovered_ref in refs:
+                                    add_candidate(discovered_ref)
                     except (RequestCancelled, RequestDeadlineExceeded) as exc:
                         remember_terminal(exc)
                         raise callback_terminal
@@ -328,10 +358,98 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
             context.on('response', observe_response)
             context.on('requestfinished', observe_finished)
             context.on('requestfailed', observe_failed)
-            page.goto('https://pwsc-a-moje.o2.cz/',
-                      wait_until='domcontentloaded', timeout=budget.timeout_ms(30000))
-            checkpoint()
+            manual_verification_completed = False
+            manual_verification_started = False
 
+            def handle_auth_protection(error):
+                """Allow one user-controlled verification in visible mode."""
+                nonlocal manual_verification_started
+                nonlocal manual_verification_completed
+
+                if (
+                    error.kind is not ErrorKind.CAPTCHA_REQUIRED
+                    or not show_browser
+                    or manual_verification_started
+                ):
+                    raise error
+
+                checkpoint()
+                manual_verification_started = True
+
+                # All callbacks retain the same shared budget object.
+                # Never restart the browser or repeat credential submission.
+                try:
+                    with budget.manual_verification() as manual_budget:
+                        wait_for_manual_verification(page, manual_budget)
+                        checkpoint()
+                except RequestDeadlineExceeded:
+                    raise OperationError(
+                        ErrorKind.CAPTCHA_REQUIRED,
+                        "Manual verification time limit reached"
+                    ) from None
+
+                manual_verification_completed = True
+
+            def check_auth_protection():
+                """Check remote protection before further client operations."""
+                checkpoint()
+                try:
+                    require_no_auth_protection(page, budget)
+                except OperationError as error:
+                    handle_auth_protection(error)
+
+                checkpoint()
+
+            def require_result_session():
+                """Reject protected or unconfirmed result sessions."""
+                checkpoint()
+                require_no_auth_protection(page, budget)
+                if not is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz'):
+                    raise OperationError(
+                        ErrorKind.LOGIN_UNCONFIRMED,
+                        'Result session is not confirmed'
+                    )
+                checkpoint()
+
+            def navigate(url):
+                """Classify confirmed Chromium offline navigation failures.
+
+                Preserve cancellation, deadlines and existing retry policy.
+                Propagate all other Playwright errors unchanged.
+                """
+                try:
+                    return page.goto(url, wait_until='domcontentloaded', timeout=budget.timeout_ms(30000))
+                except PlaywrightError as exc:
+                    checkpoint()
+                    if re.search(r'(?<!\S)net::ERR_INTERNET_DISCONNECTED(?:\s|$)', str(exc).splitlines()[0] if str(exc).splitlines() else ''):
+                        raise OperationError(ErrorKind.NETWORK_OFFLINE, 'Network connection unavailable') from None
+                    raise
+
+            navigate('https://pwsc-a-moje.o2.cz/')
+            checkpoint()
+            check_auth_protection()
+
+
+            empty_candidates = {}
+
+            def remember_empty_candidate(payload, ref):
+                """Retain only identity-checked intermediate records."""
+                checkpoint()
+                try:
+                    candidate = parse_candidate(
+                        payload, ref, auto=auto, phone=phone,
+                        allow_empty=True,
+                    )
+                except (ValueError, KeyError, TypeError):
+                    return
+
+                if candidate is None:
+                    return
+
+                if (all(candidate.get(key) is None for key in (
+                        'total_gb', 'remaining_gb', 'credit'))
+                        and not candidate.get('expiry_iso')):
+                    empty_candidates[ref] = candidate
 
             def from_observed():
                 """Try the most recently observed matching responses first."""
@@ -343,22 +461,28 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                         if value:
                             return value
                     except (ValueError, KeyError, TypeError):
+                        remember_empty_candidate(payload, ref)
                         continue
                 return None
 
-            def direct_fetch(ref):
-                """Fetch a tile in the browser session, retrying navigation interruptions."""
+            def fetch_api(url, *, maximum_ms=15000, attempts=3):
+                """Fetch an approved API URL using the authenticated browser session.
+
+                Preserve origin checks, redirect rejection and the shared
+                request deadline. Optional endpoints may use a shorter
+                timeout and disable navigation retries.
+                """
                 checkpoint()
-                url = endpoint_for(ref)
                 if not is_trusted_origin(url, 'api-a-moje.o2.cz'):
                     return {'status': 0, 'error': 'origin_rejected'}
-                for retry in range(3):
+                for retry in range(attempts):
                     try:
                         checkpoint()
                         if not is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz'):
                             return {'status': 0, 'error': 'mimo samoobsluhu'}
                         checkpoint()
-                        timeout_ms = budget.timeout_ms(15000)
+                        require_no_auth_protection(page, budget)
+                        timeout_ms = budget.timeout_ms(maximum_ms)
                         response = page.evaluate("""async ({url, timeout}) => {
                                 const target = new URL(url);
                                 if (window.location.origin !== 'https://pwsc-a-moje.o2.cz' ||
@@ -389,8 +513,9 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                                 }
                             }""", {'url': url, 'timeout': timeout_ms})
                         checkpoint()
+                        require_no_auth_protection(page, budget)
                         return response
-                    except (RequestCancelled, RequestDeadlineExceeded):
+                    except (OperationError, RequestCancelled, RequestDeadlineExceeded):
                         raise
                     except Exception as exc:
                         checkpoint()
@@ -399,7 +524,7 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                                 and 'Cannot find context with specified id' not in message
                                 and 'navigation' not in message.lower()):
                             raise
-                        if retry == 2:
+                        if retry == attempts - 1:
                             return {'status': 0, 'error': 'stránka se přesměrovává'}
                         try:
                             page.wait_for_load_state('domcontentloaded', timeout=budget.timeout_ms(5000))
@@ -410,6 +535,101 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                             checkpoint()
                             pass
                 return {'status': 0, 'error': 'stránka se přesměrovává'}
+
+            def direct_fetch(ref):
+                """Preserve the established tile request and retry policy."""
+                return fetch_api(endpoint_for(ref))
+
+            def enrich_credit_balances(values):
+                """Attach independently verified prepaid monetary balances.
+
+                Preserve the original tile amount separately because its
+                standard-versus-bonus composition is not established.
+                Never persist account association identifiers.
+                """
+                checkpoint()
+                result = dict(values)
+                result['credit_reported'] = result.get('credit')
+
+                # Do not present an unclassified tile balance as standard credit.
+                fields = (
+                    'credit',
+                    'credit_expiry_iso',
+                    'bonus_credit',
+                    'bonus_credit_expiry_iso',
+                )
+                result.update(dict.fromkeys(fields))
+
+                # Process account responses completed since tile parsing.
+                drain_completed()
+                identity = resolve_credit_account(
+                    account_responses['customers'],
+                    account_responses['dashboard-products'],
+                    result.get('dashboard_ref'),
+                )
+                if identity is None:
+                    return result
+
+                # Reuse observed responses without combining different snapshots.
+                observed_balances = []
+                for payload in account_responses['open-balances']:
+                    balances = parse_credit_balances(payload, identity)
+                    if any(value is not None for value in balances.values()):
+                        observed_balances.append(balances)
+
+                if observed_balances:
+                    first = observed_balances[0]
+                    if all(item == first for item in observed_balances):
+                        result.update(first)
+
+                    # Conflicting snapshots must not produce mixed credit values.
+                    return result
+
+                # Reserve time for processing and browser cleanup without extending
+                # the original shared request deadline.
+                if budget.remaining_seconds() < 5:
+                    return result
+
+                query = urlencode({
+                    'channel': 'PWSC',
+                    'forceCheck': 'false',
+                    'customerMasterSource': 'O2PRP',
+                    'cuRefNoList': identity[0],
+                })
+                url = api_origin + '/api/bffgw-crmfin/open-balances?' + query
+
+                try:
+                    response = fetch_api(url, maximum_ms=3000, attempts=1)
+                    checkpoint()
+
+                    # Optional HTTP and transport failures leave balances unknown.
+                    if isinstance(response, dict) and response.get('status') == 200:
+                        drain_completed()
+                        confirmed = resolve_credit_account(
+                            account_responses['customers'],
+                            account_responses['dashboard-products'],
+                            result.get('dashboard_ref'),
+                        )
+                        if confirmed == identity:
+                            result.update(
+                                parse_credit_balances(response.get('data'), identity)
+                            )
+
+                except (RequestCancelled, RequestDeadlineExceeded):
+                    # Cancellation and the shared deadline remain terminal.
+                    raise
+                except PlaywrightError:
+                    # Never log optional request errors containing account identifiers.
+                    checkpoint()
+
+                return result
+
+            def finalize_result(values):
+                """Return data only from an unprotected dashboard session."""
+                require_result_session()
+                result = enrich_credit_balances(values)
+                require_result_session()
+                return result
 
             last_transient_failure = None
 
@@ -442,6 +662,7 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                             if phone and phone in phone_numbers(response["data"]):
                                 matching_phone_mismatch = True
                         except (ValueError, KeyError, TypeError):
+                            remember_empty_candidate(response.get('data'), ref)
                             invalid_data = True
                             shape = response_shape(response.get('data'))
                             if shape not in diagnosed_shapes:
@@ -456,8 +677,11 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                     return None, 'HTTP 403: přístup zamítnut', ErrorKind.ACCESS_DENIED, False
                 if any(x in (500, 502, 503, 504) for x in statuses):
                     return None, 'HTTP 503: server O2 neodpovídá', ErrorKind.SERVER_UNAVAILABLE, False
+                # Preserve timeout and invalid-data precedence over transport failures.
+                # NETWORK_OFFLINE represents a failed network request, not proof that
+                # the entire system is disconnected from the Internet.
                 if any(x == 0 for x in statuses):
-                    return None, 'Časový limit nebo chyba komunikace s API', (ErrorKind.TIMEOUT if any(isinstance(r, dict) and type(r.get("status")) is int and r.get("status") == 0 and r.get("error") == "timeout" for r in responses) else ErrorKind.INVALID_DATA if any(isinstance(r, dict) and type(r.get("status")) is int and r.get("status") == 0 and r.get("error") == "json_error" for r in responses) else ErrorKind.OTHER), False
+                    return None, 'Časový limit nebo chyba komunikace s API', (ErrorKind.TIMEOUT if any(isinstance(r, dict) and type(r.get("status")) is int and r.get("status") == 0 and r.get("error") == "timeout" for r in responses) else ErrorKind.INVALID_DATA if any(isinstance(r, dict) and type(r.get("status")) is int and r.get("status") == 0 and r.get("error") == "json_error" for r in responses) else ErrorKind.NETWORK_OFFLINE if any(isinstance(r, dict) and type(r.get("status")) is int and r.get("status") == 0 and r.get("error") == "network_error" for r in responses) else ErrorKind.OTHER), False
                 if invalid_data:
                     return None, 'Invalid API data', ErrorKind.INVALID_DATA, True
                 if confirmed_mismatches != len(responses):
@@ -473,15 +697,16 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                 checkpoint()
                 pass
             budget.wait_ms(1800, page.wait_for_timeout)
+            check_auth_protection()
             values = from_observed()
             if values:
                 checkpoint()
-                return values
+                return finalize_result(values)
 
             values, _, _, _ = check_data()
             if values:
                 checkpoint()
-                return values
+                return finalize_result(values)
 
             # Dashboard can be logged in even when an early fetch returns 401.
             # Let the real application issue its tile request before login.
@@ -490,28 +715,41 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                     tile = page.get_by_text('DATAMANIE', exact=True).first
                     checkpoint()
                     if tile.is_visible():
-                        tile.click(timeout=budget.timeout_ms(5000))
+                        previous_url = page.url
+                        previous_verification = manual_verification_completed
+                        check_auth_protection()
+                        if (page.url == previous_url
+                                and manual_verification_completed == previous_verification
+                                and is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz')):
+                            tile.click(timeout=budget.timeout_ms(5000))
                         budget.wait_ms(2500, page.wait_for_timeout)
+                        check_auth_protection()
                         values = from_observed()
                         if values:
                             checkpoint()
-                            return values
+                            return finalize_result(values)
                         values, _, _, _ = check_data()
                         if values:
                             checkpoint()
-                            return values
-                except (RequestCancelled, RequestDeadlineExceeded):
+                            return finalize_result(values)
+                except (OperationError, RequestCancelled, RequestDeadlineExceeded):
                     raise
                 except Exception:
                     checkpoint()
                     pass
 
+            # Never initiate sign-in from a recognized protection page.
+            check_auth_protection()
             # If not authenticated, sign in with locally stored credentials.
-            if is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz'):
+            if (not manual_verification_completed
+                    and is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz')):
                 for selector in ('a:has-text("Přihlásit")', 'button:has-text("Přihlásit")'):
                     link = page.locator(selector)
                     checkpoint()
                     if link.count() and link.first.is_visible():
+                        check_auth_protection()
+                        if manual_verification_completed:
+                            break
                         link.first.click(timeout=budget.timeout_ms(5000))
                         break
             # If the account is visibly signed in, do not attempt to
@@ -529,10 +767,18 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
             checkpoint()
             creds = get_credentials()
             checkpoint()
-            if not creds and not dashboard_signed_in:
+            if not creds and not dashboard_signed_in and not manual_verification_completed:
                 raise OperationError(ErrorKind.MISSING_CREDENTIALS, 'Chybí přihlášení: nastavte přihlašovací údaje ve widgetu')
-            if not dashboard_signed_in:
-                if not login_automatically(page, creds, budget=budget):
+            check_auth_protection()
+            if not dashboard_signed_in and not manual_verification_completed:
+                try:
+                    login_submitted = login_automatically(page, creds, budget=budget)
+                except OperationError as error:
+                    handle_auth_protection(error)
+                    login_submitted = False
+
+                check_auth_protection()
+                if not login_submitted and not manual_verification_completed:
                     raise OperationError(ErrorKind.OTHER, 'Nepodařilo se vyplnit přihlašovací formulář.')
                 # Classify a wrong password only when the login page explicitly says so.
                 try:
@@ -557,9 +803,9 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                     r'(nesprávn.{0,45}(heslo|přihlašovac|údaj)|'
                     r'chybné?\s+(heslo|přihlášen|údaj)|'
                     r'neplatné?\s+(heslo|přihlašovac|údaj)|'
-                    r'nesouhlasí\s+(e-mail|heslo)|'
-                    r'zkuste\s+to\s+znovu)', re.I)
+                    r'nesouhlasí\s+(e-mail|heslo))', re.I)
                 for _login_poll in range(12):
+                    check_auth_protection()
                     try:
                         checkpoint()
                         if page.get_by_text(login_error_re).first.is_visible():
@@ -577,6 +823,7 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                         checkpoint()
                         pass
 
+            check_auth_protection()
             # O2 may still be redirecting/initializing after login.
             try:
                 page.wait_for_url('**/dashboard**', timeout=budget.timeout_ms(20000))
@@ -585,10 +832,18 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
             except Exception:
                 checkpoint()
                 pass
+            # Do not navigate away from an active protection page.
+            check_auth_protection()
             if not is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz'):
-                page.goto('https://pwsc-a-moje.o2.cz/dashboard',
-                          wait_until='domcontentloaded', timeout=budget.timeout_ms(30000))
+                if manual_verification_completed:
+                    raise OperationError(
+                        ErrorKind.LOGIN_UNCONFIRMED,
+                        'Manual verification session was not retained'
+                    )
+                navigate('https://pwsc-a-moje.o2.cz/dashboard')
+                check_auth_protection()
             budget.wait_ms(2500, page.wait_for_timeout)
+            check_auth_protection()
 
             # Click the Datamanie card if necessary: it opens the service
             # detail and can trigger a new tile request, but changes nothing.
@@ -597,9 +852,16 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                     service = page.get_by_text('DATAMANIE', exact=True).first
                     checkpoint()
                     if service.is_visible():
-                        service.click(timeout=budget.timeout_ms(5000))
+                        previous_url = page.url
+                        previous_verification = manual_verification_completed
+                        check_auth_protection()
+                        if (page.url == previous_url
+                                and manual_verification_completed == previous_verification
+                                and is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz')):
+                            service.click(timeout=budget.timeout_ms(5000))
                         budget.wait_ms(2000, page.wait_for_timeout)
-                except (RequestCancelled, RequestDeadlineExceeded):
+                        check_auth_protection()
+                except (OperationError, RequestCancelled, RequestDeadlineExceeded):
                     raise
                 except Exception:
                     checkpoint()
@@ -614,10 +876,11 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
             last = 'žádná odpověď'
             for attempt in range(8):
                 checkpoint()
+                check_auth_protection()
                 values, last, last_kind, stop_if_idle = check_data()
                 if values:
                     checkpoint()
-                    return values
+                    return finalize_result(values)
                 diagnostic(LogEvent.RETRY, attempt=attempt + 1, status=last_kind.value)
                 if last_kind is ErrorKind.ACCESS_DENIED:
                     break
@@ -626,11 +889,30 @@ def fetch_account_data(budget: RequestBudget, *, dashboard_ref: str, phone: str,
                         break
                 budget.wait_ms(1800, page.wait_for_timeout)
             checkpoint()
+            check_auth_protection()
             values = from_observed()
             if values:
                 checkpoint()
-                return values
+                return finalize_result(values)
             checkpoint()
+            if (last_kind is ErrorKind.INVALID_DATA
+                    and last_transient_failure is None
+                    and len(empty_candidates) == 1
+                    and is_trusted_origin(page.url, 'pwsc-a-moje.o2.cz')):
+                from data_validation import validate_account_data
+
+                candidate = next(iter(empty_candidates.values()))
+                result = enrich_credit_balances(candidate)
+                checkpoint()
+
+                # Metadata alone must never replace a successful record.
+                validated = validate_account_data(result)
+                if validated:
+                    require_result_session()
+                    return validated
+
+            checkpoint()
+            require_no_auth_protection(page, budget)
             if last_transient_failure is not None:
                 raise TransientRequestError(last_transient_failure, 'API nevrátilo data (poslední stav: ' + last + ')', error_kind=last_kind)
             raise OperationError(last_kind, 'API nevrátilo data (poslední stav: ' + last + ')')

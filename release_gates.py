@@ -11,7 +11,7 @@ from prepare_build_env import clean_environment, require
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist" / "DatamanieWidget"
-INSTALLER = ROOT / "installer-output" / "DatamanieWidget-Setup-1.1.1.exe"
+INSTALLER = ROOT / "installer-output" / "DatamanieWidget-Setup-1.2.0.exe"
 
 UNITTEST_MODULES = (
     "test_data_validation",
@@ -26,6 +26,26 @@ UNITTEST_MODULES = (
     "test_widget_values",
     "test_worker_lifecycle",
     "test_release_gates",
+    "test_auth_protection",
+    "test_credentials_lifecycle",
+    "test_instance_migration_linux",
+    "test_source_inventory",
+    "test_startup_failure_linux",
+    "test_startup_linux",
+    "test_tray",
+    "test_tray_linux",
+    "test_tray_windows",
+    "test_uninstall_cli_linux",
+    "test_uninstall_frontend_linux",
+    "test_uninstall_icon_linux",
+    "test_uninstall_linux",
+    "test_credit_balances",
+    "test_credit_enrichment",
+    "test_credit_integration",
+    "test_credit_presentation",
+    "test_native_installation",
+    "test_startup_cli",
+    "test_startup_dispatch",
 )
 
 REGRESSION_SCRIPTS = (
@@ -256,7 +276,7 @@ def write_build_manifest(iscc):
 
     manifest = {
         "schema": 1,
-        "release": "1.1.1",
+        "release": "1.2.0",
         "python": sys.version,
         "packages": sorted(
             (d.metadata["Name"], d.version)

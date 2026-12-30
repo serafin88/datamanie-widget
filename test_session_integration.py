@@ -233,9 +233,15 @@ class SessionBarrierTests(unittest.TestCase):
         self.active = {'dashboard_ref': 'O2PRP.TARIFF.123', 'phone': '420123456789', 'theme': 'light', 'refresh_minutes': 10}
         self.external = {'dashboard_ref': 'O2PRP.TARIFF.456', 'phone': '420987654321', 'theme': 'dark', 'refresh_minutes': 30, 'unknown_setting': 'preserve'}
         self.widget = SimpleNamespace(demo=False, blocked=False, configured=True, fetching=True, values=dict(remaining_gb=50), last_error=True, error_label='old', settings=dict(self.active), timer=Mock(), fetcher=None, update_values=Mock(), show_session_block_warning=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._closing = False
         self.widget._fetch_generation = 0
         self.widget._refresh_pending = False
+        self.widget._credentials_edit_pending = False
+        self.widget._credentials_edit_active = False
         self.widget._invalidate_fetch_generation = lambda: app.Widget._invalidate_fetch_generation(self.widget)
         self.widget._transient_failures = 0
         self.widget._reset_refresh_backoff = lambda: app.Widget._reset_refresh_backoff(self.widget)
@@ -385,6 +391,10 @@ class PreferencePersistenceTests(unittest.TestCase):
         self.active = dict(self.saved, theme='dark')
         app.write_json(self.config, self.saved)
         self.widget = SimpleNamespace(demo=False, blocked=False, configured=True, fetching=False, values=dict(remaining_gb=50), last_error=False, error_label=str(), settings=dict(self.active), timer=Mock(), fetcher=None, update_values=Mock(), show_session_block_warning=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._closing = False
         self.widget._fetch_generation = 0
         self.widget._refresh_pending = False
@@ -551,9 +561,15 @@ class SessionResetTests(unittest.TestCase):
         self.profile.mkdir()
         (self.profile / 'dummy.txt').write_bytes(b'dummy')
         self.widget = SimpleNamespace(demo=False, blocked=False, configured=True, fetching=True, values=dict(remaining_gb=50), last_error=True, error_label='old', settings=dict(self.original), paused=True, timer=Mock(), update_values=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._closing = False
         self.widget._fetch_generation = 0
         self.widget._refresh_pending = False
+        self.widget._credentials_edit_pending = False
+        self.widget._credentials_edit_active = False
         self.widget._invalidate_fetch_generation = lambda: app.Widget._invalidate_fetch_generation(self.widget)
         self.widget.fetcher = None
         self.widget._transient_failures = 0
@@ -733,6 +749,10 @@ class AccountSelectionTests(unittest.TestCase):
         app.write_json(self.config, self.original)
         self.cache.write_bytes(b'{}')
         self.widget = SimpleNamespace(demo=False, blocked=False, configured=True, fetching=False, values=dict(remaining_gb=50), last_error=True, error_label='old', settings=dict(self.original), timer=Mock(), fetcher=None, updated=Mock(), update_values=Mock(), show_session_block_warning=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._closing = False
         self.widget._fetch_generation = 0
         self.widget._refresh_pending = False
@@ -872,6 +892,10 @@ class WorkerResultTests(unittest.TestCase):
         self.previous = dict(self.data, remaining_gb=60)
         app.write_json(self.cache, self.previous)
         self.widget = SimpleNamespace(demo=False, blocked=False, paused=False, configured=True, fetching=True, last_error=True, error_label='old', values=dict(self.previous), settings=dict(dashboard_ref='auto', phone='420123456789'), updated=Mock(), update_values=Mock(), set_error=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._transient_failures = 0
         self.widget._reset_refresh_backoff = lambda: app.Widget._reset_refresh_backoff(self.widget)
 
@@ -894,13 +918,20 @@ class WorkerResultTests(unittest.TestCase):
         self.widget.set_error.assert_not_called()
         self.widget.update_values.assert_not_called()
 
-    def check_accepted(self):
-        self.receive(self.data)
+    def check_accepted(self, data=None, *, total=100, remaining=50,
+                       reported=200):
+        # Legacy unclassified credit must remain independently reported.
+        self.receive(self.data if data is None else data)
         saved, status = app.read_json_object(self.cache)
         self.assertEqual(status, 'ok')
         self.assertEqual(saved, self.widget.values)
-        for key in ('remaining_gb', 'total_gb', 'credit', 'dashboard_ref', 'phone'):
+        for key in ('dashboard_ref', 'phone', 'updated_at', 'expiry'):
             self.assertEqual(saved[key], self.data[key])
+        self.assertEqual(saved['remaining_gb'], remaining)
+        self.assertEqual(saved['total_gb'], total)
+        self.assertIsNone(saved['credit'])
+        self.assertIsNone(saved['bonus_credit'])
+        self.assertEqual(saved['credit_reported'], reported)
         self.assertFalse(self.widget.fetching)
         self.assertFalse(self.widget.last_error)
         self.assertEqual(self.widget.error_label, str())
@@ -934,13 +965,22 @@ class WorkerResultTests(unittest.TestCase):
         self.check_rejected([])
 
     def test_invalid_total_rejected(self):
-        self.check_rejected(dict(self.data, total_gb=0))
+        # Invalid total must not discard valid remaining data.
+        self.check_accepted(dict(self.data, total_gb=0), total=None)
 
     def test_invalid_remaining_rejected(self):
-        self.check_rejected(dict(self.data, remaining_gb=101))
+        # Contradictory allowance values invalidate both fields.
+        self.check_accepted(
+            dict(self.data, remaining_gb=101),
+            total=None, remaining=None,
+        )
 
     def test_nonfinite_credit_rejected(self):
-        self.check_rejected(dict(self.data, credit=float('inf')))
+        # Non-finite credit must not discard valid allowance data.
+        self.check_accepted(
+            dict(self.data, credit=float('inf')),
+            reported=None,
+        )
 
     def test_invalid_timestamp_rejected(self):
         self.check_rejected(dict(self.data, updated_at='invalid'))
@@ -980,9 +1020,15 @@ class RefreshAuthorizationTests(unittest.TestCase):
         self.saved = {'dashboard_ref': 'auto', 'phone': '', 'session_reset_pending': False, 'session_block_reason': ''}
         app.write_json(self.config, self.saved)
         self.widget = SimpleNamespace(demo=False, blocked=False, paused=False, configured=True, fetching=False, values=dict(remaining_gb=50), last_error=False, error_label=str(), settings=dict(self.saved), timer=Mock(), fetcher=None, show_browser=False, update_status=Mock(), update_values=Mock(), show_session_block_warning=Mock(), got_result=Mock(), set_error=Mock(), fetch_finished=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._closing = False
         self.widget._fetch_generation = 0
         self.widget._refresh_pending = False
+        self.widget._credentials_edit_pending = False
+        self.widget._credentials_edit_active = False
         self.widget._invalidate_fetch_generation = lambda: app.Widget._invalidate_fetch_generation(self.widget)
         self.widget._next_fetch_generation = lambda: app.Widget._next_fetch_generation(self.widget)
         self.widget._receive_fetch_result = Mock()
@@ -1133,7 +1179,9 @@ class UninstallCleanupTests(unittest.TestCase):
         self.assertEqual(self.cleanup(True), 0)
         saved, status = app.read_json_object(self.config)
         self.assertEqual(status, 'ok')
-        self.assertEqual(saved, self.preferences)
+        self.assertEqual(
+            saved, dict(self.preferences, hide_widget=False)
+        )
         self.assertEqual(list(self.root.iterdir()), [self.config])
         self.release.assert_called_once()
 
@@ -1207,7 +1255,7 @@ class UninstallCleanupTests(unittest.TestCase):
         self.release.assert_not_called()
 
     def test_unsupported_platform(self):
-        with patch.object(app.sys, 'platform', 'linux'):
+        with patch.object(app.sys, 'platform', 'darwin'):
             self.assertEqual(self.cleanup(), 1)
         self.lock.assert_not_called()
         self.clear.assert_not_called()
@@ -1233,9 +1281,15 @@ class SessionLifecycleTests(unittest.TestCase):
         self.original = {'dashboard_ref': 'auto', 'phone': '', 'theme': 'dark', 'paused': False, 'session_reset_pending': False, 'session_block_reason': ''}
         app.write_json(self.config, self.original)
         self.widget = SimpleNamespace(demo=False, blocked=False, configured=True, fetching=False, paused=False, values=dict(remaining_gb=50), last_error=False, error_label=str(), settings=dict(self.original), timer=Mock(), fetcher=None, update_values=Mock(), update_status=Mock(), show_session_block_warning=Mock(), show_browser=False, updated=Mock(), set_error=Mock(), got_result=Mock(), fetch_finished=Mock())
+        # Mirror production runtime defaults.
+        self.widget._auth_protection_hold = None
+        self.widget._tray_hidden = False
+        self.widget._tray_minimized = False
         self.widget._closing = False
         self.widget._fetch_generation = 0
         self.widget._refresh_pending = False
+        self.widget._credentials_edit_pending = False
+        self.widget._credentials_edit_active = False
         self.widget._invalidate_fetch_generation = lambda: app.Widget._invalidate_fetch_generation(self.widget)
         self.widget._next_fetch_generation = lambda: app.Widget._next_fetch_generation(self.widget)
         self.widget._receive_fetch_result = Mock()
