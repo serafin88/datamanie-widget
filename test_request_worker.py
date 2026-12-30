@@ -54,8 +54,18 @@ def load_cleanup_namespace():
     load_transient_helpers(namespace)
     from o2_client import _prepare_browser_profile
     namespace['_prepare_browser_profile'] = _prepare_browser_profile
-    from o2_auth import is_trusted_origin
-    namespace['is_trusted_origin'] = is_trusted_origin
+    # Keep extracted production functions connected to
+    # their real authentication protection dependencies.
+    from o2_auth import (
+        is_trusted_origin,
+        require_no_auth_protection,
+        wait_for_manual_verification,
+    )
+    namespace.update(
+        is_trusted_origin=is_trusted_origin,
+        require_no_auth_protection=require_no_auth_protection,
+        wait_for_manual_verification=wait_for_manual_verification,
+    )
     return tree, namespace
 
 
@@ -385,7 +395,7 @@ class CallbackProbe:
         functions = {n.name: n for n in ast.walk(fetch) if isinstance(n, ast.FunctionDef) and n.name in names}
         if set(functions) != set(names):
             raise RuntimeError("Production callback functions missing")
-        factory = ast.parse(chr(10).join(["def factory(budget, selected_ref):", "    callback_terminal = None", "    candidates = []", "    observed = []", "    diagnosed_shapes = set()", "    pending_responses = {}", "    completed_responses = deque()", "    seen_requests = set()", "    pass"])).body[0]
+        factory = ast.parse(chr(10).join(["def factory(budget, selected_ref):", "    callback_terminal = None", "    candidates = []", "    observed = []", "    account_responses = dict(customers=[], **{'dashboard-products': [], 'open-balances': []})", "    diagnosed_shapes = set()", "    pending_responses = {}", "    completed_responses = deque()", "    seen_requests = set()", "    pass"])).body[0]
         factory.body.pop()
         factory.body.extend(functions[name] for name in names)
         factory.body.extend(ast.parse("return observe_response, observe_finished, observe_failed, drain_completed, checkpoint, candidates, observed").body)
@@ -558,9 +568,27 @@ class IntegratedPage:
         self.probe = probe
         self.url = "https://login-a-moje.o2.cz/" if probe.auth else "https://pwsc-a-moje.o2.cz/dashboard"
 
+    def is_closed(self):
+        return False
+
     def goto(self, url, **kwargs):
         p = self.probe
         p.events.append(("goto", kwargs["timeout"]))
+        # Simulate explicit Chromium navigation errors at the browser boundary.
+        if p.mode in ("navigation-offline", "navigation-dns", "offline-cancel", "offline-deadline", "offline-frozen", "offline-frozen-cancel", "offline-frozen-deadline", "offline-suffix", "offline-call-log"):
+            from playwright.sync_api import Error
+            if p.mode in ("offline-cancel", "offline-frozen-cancel"):
+                p.cancelled = True
+            elif p.mode in ("offline-deadline", "offline-frozen-deadline"):
+                p.now = 120
+            code = "ERR_NAME_NOT_RESOLVED" if p.mode == "navigation-dns" else "ERR_INTERNET_DISCONNECTED"
+            if p.mode.startswith("offline-frozen"):
+                raise Error(f"net::{code} at {url}")
+            if p.mode == "offline-suffix":
+                raise Error("net::ERR_INTERNET_DISCONNECTED_EXTRA")
+            if p.mode == "offline-call-log":
+                raise Error("Navigation failed\nCall log: net::ERR_INTERNET_DISCONNECTED")
+            raise Error(f"Page.goto: net::{code} at {url}")
         if p.auth:
             p.now += 20
         elif p.mode in ("navigation-cancel", "cancel-close-failure"):
@@ -681,7 +709,8 @@ class IntegratedProbe(TerminalProbe):
         return names.count("close") == 1 and names.count("exit") == 1 and names.index("close") < names.index("exit")
 
 
-def exercise_integrated_worker(mode, auth=False, *, discover=None):
+def exercise_integrated_worker(mode, auth=False, *, discover=None,
+                               real_parser=False):
     import re
     import sys
     import types
@@ -693,6 +722,7 @@ def exercise_integrated_worker(mode, auth=False, *, discover=None):
     if len(methods) != 2:
         raise RuntimeError("Production worker methods missing")
     fake = types.ModuleType("playwright.sync_api")
+    fake.Error = type("PlaywrightError", (Exception,), {})
     fake.sync_playwright = lambda: IntegratedManager(p)
     parent = types.ModuleType("playwright")
     parent.sync_api = fake
@@ -712,13 +742,31 @@ def exercise_integrated_worker(mode, auth=False, *, discover=None):
         })
         fetch = next(n for n in client_tree().body if isinstance(n, ast.FunctionDef) and n.name == "fetch_account_data")
         namespace["Path"] = Path
+        from o2_parser import resolve_credit_account, parse_credit_balances
+        from urllib.parse import urlencode
+        namespace.update(
+            resolve_credit_account=resolve_credit_account,
+            parse_credit_balances=parse_credit_balances,
+            urlencode=urlencode,
+        )
+        if real_parser:
+            import o2_parser
+            namespace.update(
+                parse_data=o2_parser.parse_data,
+                is_datamanie=o2_parser.is_datamanie,
+                phone_numbers=o2_parser.phone_numbers,
+            )
+
         parser_path = Path(__file__).with_name('o2_parser.py')
         parser_tree = ast.parse(parser_path.read_text(encoding='utf-8-sig'))
         selection_nodes = [n for n in parser_tree.body if isinstance(n, ast.FunctionDef) and n.name == 'parse_candidate']
         if len(selection_nodes) != 1:
             raise RuntimeError('Production selection function missing')
         selection_module = ast.Module(body=[ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0), selection_nodes[0]], type_ignores=[])
-        exec(compile(ast.fix_missing_locations(selection_module), str(parser_path), 'exec'), namespace)
+        if real_parser:
+            namespace["parse_candidate"] = o2_parser.parse_candidate
+        else:
+            exec(compile(ast.fix_missing_locations(selection_module), str(parser_path), 'exec'), namespace)
         exec(compile(ast.Module(body=methods+[fetch], type_ignores=[]), "<production-integrated-worker>", "exec"), namespace)
         p._fetch = types.MethodType(namespace["_fetch"], p)
         with patch.dict(sys.modules, {"playwright": parent, "playwright.sync_api": fake}):
@@ -754,6 +802,46 @@ class RequestIntegratedTests(unittest.TestCase):
 
     def test_navigation_cancellation(self):
         self.assert_silent_cleanup("navigation-cancel")
+
+    def test_navigation_offline_category(self):
+        p = exercise_integrated_worker("navigation-offline")
+        self.assertTrue(p.cleaned())
+        self.assertEqual(p.terminal(), [("error", "network_offline")])
+        self.assertIsNone(p.transient_failure)
+        self.assertEqual(p.events[-2][0], "exit")
+
+    def test_frozen_navigation_offline_category(self):
+        p = exercise_integrated_worker("offline-frozen")
+        self.assertTrue(p.cleaned())
+        self.assertEqual(p.terminal(), [("error", "network_offline")])
+        self.assertIsNone(p.transient_failure)
+        self.assertEqual(p.events[-2][0], "exit")
+
+    def test_frozen_offline_preserves_cancellation(self):
+        self.assert_silent_cleanup("offline-frozen-cancel")
+
+    def test_frozen_offline_preserves_deadline(self):
+        self.assert_timeout_cleanup("offline-frozen-deadline")
+
+    def test_offline_token_suffix_and_call_log_remain_other(self):
+        for mode in ("offline-suffix", "offline-call-log"):
+            with self.subTest(mode=mode):
+                p = exercise_integrated_worker(mode)
+                self.assertTrue(p.cleaned())
+                self.assertEqual(p.terminal(), [("error", "other")])
+                self.assertIsNone(p.transient_failure)
+
+    def test_navigation_dns_error_remains_other(self):
+        p = exercise_integrated_worker("navigation-dns")
+        self.assertTrue(p.cleaned())
+        self.assertEqual(p.terminal(), [("error", "other")])
+        self.assertIsNone(p.transient_failure)
+
+    def test_navigation_offline_preserves_cancellation(self):
+        self.assert_silent_cleanup("offline-cancel")
+
+    def test_navigation_offline_preserves_deadline(self):
+        self.assert_timeout_cleanup("offline-deadline")
 
     def test_callback_cancellation(self):
         self.assert_silent_cleanup("callback-cancel")
@@ -849,11 +937,34 @@ class DirectFetchProbe:
         self.wait_action = lambda: None
         fetch, = [node for node in client_tree().body if isinstance(node, ast.FunctionDef) and node.name == "fetch_account_data"]
         direct, = [node for node in ast.walk(fetch) if isinstance(node, ast.FunctionDef) and node.name == "direct_fetch"]
+        api, = [node for node in ast.walk(fetch) if isinstance(node, ast.FunctionDef) and node.name == "fetch_api"]
         namespace = {"page": self, "budget": self.budget, "checkpoint": self.budget.checkpoint, "urlparse": urlparse, "RequestCancelled": RequestCancelled, "RequestDeadlineExceeded": RequestDeadlineExceeded, "endpoint_for": lambda ref: "https://api-a-moje.o2.cz/test/" + ref}
-        from o2_auth import is_trusted_origin
-        namespace['is_trusted_origin'] = is_trusted_origin
-        exec(compile(ast.Module(body=[direct], type_ignores=[]), "o2_client.py:direct_fetch", "exec"), namespace)
+        # Supply actual production dependencies to extracted
+        # direct-fetch functions.
+        from o2_auth import (
+            is_trusted_origin,
+            require_no_auth_protection,
+        )
+        from error_types import OperationError
+        namespace.update(
+            is_trusted_origin=is_trusted_origin,
+            require_no_auth_protection=require_no_auth_protection,
+            OperationError=OperationError,
+        )
+        exec(compile(ast.Module(body=[api, direct], type_ignores=[]), "o2_client.py:direct_fetch", "exec"), namespace)
         self.fetch = namespace["direct_fetch"]
+
+    def is_closed(self):
+        # The synthetic browser remains open during direct fetch.
+        return False
+
+    def get_by_text(self, *args, **kwargs):
+        # Normal synthetic dashboard has no protection messages.
+        class EmptyLocator:
+            def count(self):
+                return 0
+
+        return EmptyLocator()
 
     def evaluate(self, js, args):
         self.calls.append((js, dict(args)))
@@ -1334,10 +1445,14 @@ class RequestRetryGuardTests(unittest.TestCase):
                 pass
 
         namespace = {
+            # Isolate retry policy from authentication and enrichment.
+            'check_auth_protection': lambda: None,
+            'finalize_result': lambda values: values,
             "ErrorKind": ErrorKind,
             "LogEvent": LogEvent,
             'checkpoint': lambda: None,
             'check_data': check_data,
+            'enrich_credit_balances': lambda values: values,
             'diagnostic': lambda event, **fields: None,
             'safe_error_detail': lambda value: 'synthetic-status',
             'pending_responses': [object()] if pending else [],
@@ -1415,6 +1530,25 @@ class ErrorProducerSemanticTests(unittest.TestCase):
         queue = iter(responses)
         namespace = dict(self.namespace)
         namespace.update(checkpoint=lambda:None, from_observed=lambda:None, selected_ref=None, candidates=["O2PRP.TARIFF." + str(i+123) for i in range(len(responses))], direct_fetch=lambda ref:next(queue), auto=True, phone=phone, diagnosed_shapes=set(), diagnostic=lambda event, **fields:None)
+        # Load the actual production dependency of check_data.
+        from pathlib import Path
+        import ast
+
+        client_tree = ast.parse(
+            Path(__file__).with_name('o2_client.py').read_text(
+                encoding='utf-8-sig'
+            )
+        )
+        helper, = [
+            node for node in ast.walk(client_tree)
+            if isinstance(node, ast.FunctionDef)
+            and node.name == 'remember_empty_candidate'
+        ]
+        namespace['empty_candidates'] = {}
+        helper_module = ast.Module(body=[helper], type_ignores=[])
+        exec(compile(helper_module, '<production-empty-candidate>',
+                     'exec'), namespace)
+
         exec(self.compiled, namespace)
         outcome, metadata = namespace["probe"]()
         values, message, category, actual_stop = outcome
@@ -1440,9 +1574,29 @@ class ErrorProducerSemanticTests(unittest.TestCase):
                 self.exercise([response], self.kind.OTHER)
 
     def test_parser_failure_is_invalid_data(self):
-        for response in (dict(status=200), dict(status=200, data=dict(self.valid, availableAmount=-1))):
+        for response in (dict(status=200), dict(status=200, data=dict(self.valid, grantedAmount=0, availableAmount=-1))):
             with self.subTest(response=response):
                 self.exercise([response], self.kind.INVALID_DATA)
+
+    def test_partial_allowance_is_successful(self):
+        payload = dict(self.valid, availableAmount=-1)
+        self.exercise(
+            [dict(status=200, data=payload)],
+            self.kind.OTHER,
+            stop=False,
+            success=True,
+        )
+
+        from o2_parser import parse_candidate
+        values = parse_candidate(
+            payload,
+            "O2PRP.TARIFF.123",
+            auto=True,
+            phone="",
+        )
+        self.assertEqual(values["total_gb"], 100)
+        self.assertIsNone(values["remaining_gb"])
+        self.assertIsNone(values["credit"])
 
     def test_confirmed_selection_mismatch(self):
         self.exercise([dict(status=200, data=dict(self.valid, productCode="123"))], self.kind.PRODUCT_NOT_FOUND)
@@ -1451,15 +1605,15 @@ class ErrorProducerSemanticTests(unittest.TestCase):
     def test_mixed_mismatch_and_failed_endpoint(self):
         mismatch = dict(status=200, data=dict(self.valid, productCode="123"))
         self.exercise([mismatch, dict(status=429)], self.kind.OTHER)
-        self.exercise([mismatch, dict(status=200, data=dict(self.valid, availableAmount=-1))], self.kind.INVALID_DATA)
+        self.exercise([mismatch, dict(status=200, data=dict(self.valid, grantedAmount=0, availableAmount=-1))], self.kind.INVALID_DATA)
 
     def test_valid_response_overrides_earlier_failure(self):
-        for failure in (dict(status=429), dict(status=200, data=dict(self.valid, availableAmount=-1))):
+        for failure in (dict(status=429), dict(status=200, data=dict(self.valid, grantedAmount=0, availableAmount=-1))):
             with self.subTest(failure=failure):
                 self.exercise([failure, dict(status=200, data=self.valid)], self.kind.OTHER, stop=False, success=True)
 
     def test_transport_metadata_and_public_category(self):
-        self.exercise([dict(status=0, error="network_error")], self.kind.OTHER, stop=False, transient=self.transient.NETWORK)
+        self.exercise([dict(status=0, error="network_error")], self.kind.NETWORK_OFFLINE, stop=False, transient=self.transient.NETWORK)
         self.exercise([dict(status=0, error="timeout")], self.kind.TIMEOUT, stop=False, transient=self.transient.DEADLINE)
         self.exercise([dict(status=0, error="json_error")], self.kind.INVALID_DATA, stop=False)
         self.exercise([dict(status=503), dict(status=429)], self.kind.SERVER_UNAVAILABLE, stop=False)
@@ -1795,7 +1949,15 @@ class RequestIntegratedTransportTests(unittest.TestCase):
             self.assertEqual(kind.name, expected_kind)
         if recovery or any(r.get("status") == 200 for r in responses):
             self.assertEqual(name, "result")
-            self.assertEqual(value, {"value": 60, "dashboard_ref": "O2PRP.TARIFF.123"})
+            self.assertEqual(value, {
+                "value": 60,
+                "dashboard_ref": "O2PRP.TARIFF.123",
+                "credit_reported": None,
+                "credit": None,
+                "credit_expiry_iso": None,
+                "bonus_credit": None,
+                "bonus_credit_expiry_iso": None,
+            })
         else:
             self.assertEqual(name, "error")
             self.assertIsInstance(value, str)

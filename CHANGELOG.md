@@ -1,5 +1,151 @@
 # Changelog
 
+## 1.2.0 — 2026-12-30
+
+Public release candidate for Windows and native Linux.
+
+### Highlights
+
+- Added native Linux amd64 DEB packaging.
+- Added Linux X11 notification-area integration and activation.
+- Improved Windows notification-area activation and focus handling.
+- Improved automatic startup and uninstallation.
+- Improved network failure classification and refresh handling.
+- Improved package validity and credit presentation.
+- Improved authentication protection and credential lifecycle.
+- Added bilingual local HTML help.
+- Added localized first-run setup guidance.
+- Expanded regression coverage and source inventory tooling.
+- Consolidated architecture and bilingual documentation.
+
+### Verified environments
+
+- Windows 10 x64.
+- Windows 11 x64.
+- Linux Mint 27 Cinnamon X11 amd64.
+- Linux Mint 27 Xfce X11 amd64.
+
+### Verification
+
+- Linux regression: 1439 passed, no failures or skips.
+- Windows regression: 1180 passed, 259 skipped, no failures.
+- Five standalone regression scripts passed on each platform.
+- Final targeted Windows 11 acceptance: 10/10.
+- Windows 10 practical acceptance: 40/40.
+- Final targeted Cinnamon and Xfce acceptance: 10/10 each.
+- Two Linux DEB builds were byte-identical in the same
+  controlled build environment.
+- Final distribution artifact integrity verified.
+
+### Limitations
+
+- The Windows installer is unsigned.
+- Wayland-specific activation is not validated.
+- Independent clean-environment build reproduction is not established.
+- The independent audit was discontinued before completion.
+  Maintainer technical acceptance is not an independent
+  security certification.
+
+Version 1.2.0 was selected for public release by the maintainer.
+The previously planned 1.2.1 publication path is superseded.
+
+## Historical records
+
+All original entries below are preserved without modification.
+Their version labels, pending tasks, audit counters and release
+decisions describe their respective historical checkpoints.
+
+They must not be interpreted as the current development status
+or as acceptance evidence for a subsequently modified build.
+
+# Changelog
+
+## LINUX-01 development checkpoint - 2026-12-28
+
+### Native Linux uninstall corrections
+
+- Added the bundled application window icon to all uninstall
+  warning dialogs.
+- Added fixed, non-sensitive standard-error diagnostics for
+  credential deletion and verification failures.
+- Added conditional keyring-unlock guidance to the localized
+  cleanup failure message.
+- Preserved credential storage backends, cleanup ordering,
+  persistent reset barriers, return codes and package removal
+  prerequisites. No automatic destructive retry was introduced.
+- Added two permanent Qt warning-icon tests covering ten
+  scenarios and seven permanent credential diagnostic tests.
+- Integrated uninstall, session, credential and authentication
+  regression: 352/352 passed.
+- Qt icon comparisons: 84/84 passed.
+- Installed dev8 removal with retained preferences succeeded
+  after an initial cleanup failure and subsequent retry.
+  Only the five allowed general preferences remained.
+  Credential absence and disabled autostart were confirmed.
+- The credential store requested its unlock password during
+  follow-up investigation. The original failure cause was not
+  conclusively established.
+- The installed dev8 tray activation correction was accepted
+  on Cinnamon X11.
+- Current regression runner registration: 31 unittest modules
+  and five standalone regression scripts.
+- Installed dev9 acceptance, complete removal, Xfce testing
+  and native Windows regression remain pending.
+
+
+### Linux X11 tray activation correction
+
+- Added an optional checked XCB activation backend for explicit
+  notification-area interaction on Linux X11.
+- Preserved Qt fallback, window flags, visibility preferences,
+  automatic recovery and account lifecycle behavior.
+- Added the libxcb1 runtime dependency and packaged tray_linux.py.
+- Added 10 integration tests and 29 isolated native backend tests.
+- Combined tray regression: 85/85 passed.
+- Related GUI, worker, credential, session and authentication
+  regression: 338/338 passed.
+- Practical XCB candidate testing passed on Cinnamon X11.
+- Installed-package tray activation acceptance passed on Cinnamon X11.
+  Xfce and native Windows regression remain pending.
+  Wayland-specific activation remains deferred.
+
+
+Unreleased development work targeting version 1.2.0.
+
+- Added guarded migration of legacy Linux profile directory
+  permissions for eligible user-private groups.
+- Added a fixed startup failure diagnostic when Linux instance
+  lock initialization fails.
+- Added the application icon to the native Linux uninstall dialog.
+- Shortened the Czech authentication-protection footer while
+  preserving the English text and full status tooltip.
+- Added permanent regression coverage for these corrections.
+- Integrated the static source inventory tooling and its tests
+  into the development workflow.
+- Completed the explicit release regression runner configuration:
+  30 unittest modules and five standalone regression scripts.
+
+Verification evidence:
+
+- Integrated Linux regression: 666/666 tests passed.
+- Standalone localization: 21/21 checks passed.
+- Real offscreen Qt footer geometry: 28/28 language, scale
+  and rendering-path combinations passed.
+- The complete runner configuration has not yet been executed
+  natively on Windows.
+
+Remaining acceptance:
+
+- Reproducible development package build and installed runtime.
+- Native Cinnamon and Xfce interaction checks.
+- Native Windows regression and packaged runtime verification.
+- Practical uninstall acceptance.
+
+This checkpoint is not a public release or an independent
+security audit. Legacy permission migration does not establish
+historical profile integrity.
+
+
 ## 1.1.1 — planned security and stability update (unreleased)
 
 - Planned: address independent-audit findings, with priority for Chromium sandboxing and account/session CLI reset safety.

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Uninstall Datamanie Widget
+Name[cs]=Odinstalovat Datamanie Widget
+Comment=Remove Datamanie Widget and optionally its settings
+Comment[cs]=Odstranění Datamanie Widget a volitelně jeho nastavení
+Exec=/usr/bin/datamanie-widget --uninstall
+TryExec=/usr/bin/datamanie-widget
+Icon=datamanie-widget
+Terminal=false
+Categories=Utility;
+StartupNotify=false

@@ -1,5 +1,102 @@
 # Testing
 
+## Current source regression — 1.2.0
+
+The [test contract reference](TEST_CONTRACTS.md) documents release-gate coverage, implementation-sensitive assertions, security invariants, platform prerequisites and targeted regression selection. Review the relevant contracts before changing production code or tests. Keep the reference current when those contracts change. The reference does not replace execution of the applicable release gates.
+
+The supported Linux targets are Linux Mint 27 amd64 with
+Cinnamon X11 or Xfce X11. The reference source regression
+was performed on Cinnamon X11 with Python 3.14.4.
+
+### Linux regression environment
+
+From the repository root, as an unprivileged user:
+
+```bash
+python3 -m venv "$HOME/.venvs/datamanie-widget-regression"
+"$HOME/.venvs/datamanie-widget-regression/bin/python" -m pip install \
+    --only-binary=:all: \
+    -r requirements-linux-regression.lock.txt
+"$HOME/.venvs/datamanie-widget-regression/bin/python" -m pip check
+```
+
+Use a new virtual environment, not an existing application
+environment. The lock records the complete observed package
+inventory, including development and audit tools.
+
+PyInstaller is required by the release safeguard tests because
+the license collector imports its archive reader. It is not
+a runtime dependency of the native Linux DEB.
+
+The Linux lock is separate from the Windows hashed wheel lock.
+Version pins alone do not authenticate wheel artifacts or establish
+bit-for-bit environment reproducibility.
+
+### Complete Linux source regression
+
+Close any running Datamanie Widget instance first.
+
+```bash
+set -o pipefail
+"$HOME/.venvs/datamanie-widget-regression/bin/python" \
+    -E -s -X utf8 -u -B run_linux_regression.py \
+    2>&1 | tee "$HOME/linux-regression.log"
+```
+
+Keep the complete output outside the source tree when collecting
+release evidence. Check the command exit status and inspect the
+unittest summary, including skipped tests.
+
+The runner uses the test inventory from release_gates.py,
+checks inventory completeness and source syntax, selects the
+native xcb Qt backend, and stops on a failed subprocess.
+
+Block C recorded 1,439/1,439 passing Linux tests across 32 modules and 5/5 standalone scripts.
+
+The earlier REGRESSION-11 inventory had 31 modules and five standalone scripts.
+
+The permanent runner passed its complete verification under
+REGRESSION-11/LINUX/06: 1397/1397 unittest methods and
+5/5 standalone regression scripts, without failures,
+errors or skips.
+
+The observed dependency lock is not hash-authenticated.
+Independent clean-clone environment preparation and
+regression reproduction remain audit requirements.
+
+An exit status of zero does not establish that skipped tests
+were executed. Report skips separately.
+
+### Windows source regression
+
+Use the approved Windows release environment and the source
+regression orchestration in release_gates.py. The Windows
+hashed wheel lock and build procedure remain authoritative.
+See [BUILD.md](BUILD.md).
+
+### Acceptance boundaries
+
+Source regression does not replace native package acceptance,
+live authentication, actual installer execution, browser sandbox
+verification or independent security review.
+
+The Linux development environment differs from the native DEB
+system dependency environment. Windows-specific mocked tests
+executed on Linux do not establish native Windows compatibility.
+
+See [TEST_REPORT.md](TEST_REPORT.md) for accepted results and
+[ROADMAP.md](ROADMAP.md) for the current release status.
+
+---
+
+## Historical testing records
+
+The following original records describe earlier checkpoints.
+Their counts, pending tasks and release status are historical,
+not the current 1.2.0 acceptance state.
+
+# Testing
+
 Run `py test_security.py` and `py test_error_labels.py`. CLEANUP passed 8 origin checks, 12 error category/sanitization checks and 7 additional diagnostic checks. These are focused checks, not a comprehensive security audit.
 
 Windows regression: verify first run without credentials, login, live data, refresh, pause, offline recovery, independent phone filter, logout, session reset failure and recovery, normal/debug switching, autostart, themes, scale persistence and dynamic DPI. CLEANUP passed live data, menu and DPI 100 -> 150 -> 100%. See DPI_WORKAROUND.md for the TEST9 matrix. Documentation-only changes should preserve the Python AST after removing docstrings. A final Windows build and regression remain required. Windows 10 and Linux tests are pending.
@@ -44,7 +141,7 @@ The eleven unittest modules contain 714 permanent test cases:
 | test_worker_lifecycle.py | 48 | Worker generations, ownership, terminal signals, pause/resume, shutdown and transient backoff |
 | test_request_budget.py | 30 | Monotonic deadlines, cancellation, timeout caps and polling waits |
 | test_request_auth.py | 15 | Shared budget, authentication checkpoints and origin guards |
-| test_request_worker.py | 177 | Cleanup, terminal publication, response callbacks, transport classification and simulated worker integration |
+| test_request_worker.py | 181 | Cleanup, terminal publication, response callbacks, transport classification and simulated worker integration |
 | test_o2_parser.py | 44 | Independent response interpretation and subscription selection |
 | test_o2_origin.py | 28 | Strict HTTPS origin validation and login origin guards |
 | test_log_manager.py | 47 | Typed events, storage, rotation, locking, clearing and safe inspection |
@@ -313,3 +410,56 @@ Linux: 714 passed. Windows: 709 passed, 5 not run, 6 raw skips.
 Audit findings closed: 11 of 20.
 DEP-01, DEP-02 and LIC-01: CLOSED_WITH_NOTES.
 Release status: HOLD.
+
+## Block B - Windows acceptance at closure
+
+The final Windows 1.2.0 candidate passed the controlled build,
+applicable automated regression and packaged acceptance on
+Windows 10 and Windows 11. See [Block B acceptance](BLOCK_B_ACCEPTANCE.md)
+for exact artifact identities, results and verification limitations.
+
+Earlier pending Windows acceptance statements are historical.
+Block C subsequently completed Linux revalidation. Block D ended incomplete.
+Release status: HOLD.
+
+
+## Block B - Final Windows regression reference
+
+The final controlled build executed 32 unittest modules and five standalone regression scripts. Unittest reported 1439 tests, including 259 skips, with zero failures and zero errors. The 1180 executed tests and all five standalone scripts passed. Platform-specific skips are not counted as successful executions.
+
+The Windows foreground tracker has permanent regression coverage. Linux native installation fixtures use controlled synthetic path resolution on Windows. Protected-method fingerprints use normalized source text rather than interpreter-dependent AST serialization. The runtime distribution guard requires both localized help assets at their expected paths with matching source hashes.
+
+The navigation error regression covers the explicit offline token without the Playwright operation prefix, cancellation and deadline priority, and rejection of misleading suffix or call-log tokens. See TEST_CONTRACTS.md for individual test contracts.
+
+Manual acceptance results and remaining verification limitations are recorded in [BLOCK_B_ACCEPTANCE.md](BLOCK_B_ACCEPTANCE.md). Block C completed targeted Linux revalidation.
+
+
+## Block C - Current four-platform acceptance status
+
+Targeted Linux revalidation following Block B is complete.
+The current 1.2.0 candidates passed applicable automated
+regression and packaged acceptance on all four supported
+target environments.
+
+See [BLOCK_C_ACCEPTANCE.md](BLOCK_C_ACCEPTANCE.md) for the
+current artifact identities, verification results, evidence
+references and limitations.
+
+Earlier pending Linux revalidation statements are historical.
+The original accepted artifacts and historical evidence
+remain unchanged.
+
+Block D ended incomplete. Independent clean-clone reproduction remains unverified.
+See [release strategy](ROADMAP.md#release-strategy) for the publication decision.
+
+Release status: HOLD.
+
+Current Linux regression: 32 unittest modules, 1439/1439
+successful test executions, zero failures, errors or skips,
+and five successful standalone regression scripts.
+
+Current Windows regression: 1439 reported tests, including
+1180 successful executions and 259 skips, with zero failures
+or errors. All five standalone regression scripts passed.
+
+The existing test contracts remain unchanged.

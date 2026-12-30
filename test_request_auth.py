@@ -37,6 +37,21 @@ class AuthProbe:
             self.url = "https://example.invalid/"
 
     def get_by_text(self, *args, **kwargs):
+        # Protection markers are absent on the normal synthetic
+        # login page. Do not confuse them with login tabs.
+        markers = (
+            "Request Rejected",
+            "The requested URL was rejected",
+            "This question is for testing whether you are a human visitor",
+        )
+
+        if args and args[0] in markers:
+            class ProtectionLocator:
+                def count(self):
+                    return 0
+
+            return ProtectionLocator()
+
         return Control(self, "tab")
 
     def locator(self, selector):

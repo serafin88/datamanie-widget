@@ -52,3 +52,23 @@ def session_block_message(reason):
     key = reason if isinstance(reason, str) else None
     label, hint = _SESSION_BLOCK_MESSAGES.get(key, _SESSION_BLOCK_MESSAGES["fallback"])
     return tr(label), tr(hint)
+
+
+def display_credit_balances(credit=None, bonus=None, reported=None):
+    """Format independently verified balances and mark fallback amounts."""
+    def amount(value):
+        if value is None:
+            return "\u2014"
+        return display_number(float(value), 0).replace("-", "\u2212")
+
+    fallback = credit is None and bonus is None and reported is not None
+
+    if fallback:
+        text = amount(reported)
+    elif bonus == 0 or (credit is None and bonus is None):
+        text = amount(credit)
+    else:
+        text = amount(credit) + " | " + amount(bonus)
+
+    text = f"CZK {text}" if _language == "en" else f"{text} K\u010d"
+    return text + ("*" if fallback else "")

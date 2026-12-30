@@ -1,4 +1,350 @@
+# Build documentation
+
+## Build reference — 1.2.0
+
+This section documents the current native Linux build.
+The Windows build instructions and historical audit records
+are preserved below.
+
+Version 1.2.0 is the release candidate. See [release status](ROADMAP.md#release-strategy).
+
+## Native Linux build
+
+### Supported build and runtime environment
+
+The reference build environment is Linux Mint 27 (Adrien),
+amd64, using the native system Python and Qt packages.
+
+The accepted runtime environments are:
+
+- Linux Mint 27 Cinnamon, X11, amd64.
+- Linux Mint 27 Xfce, X11, amd64.
+
+Other distributions, Wayland sessions, Snap Chromium and
+alternative package formats are outside the approved scope.
+
+Build as a normal user, never as root. Use a fresh source
+snapshot and a dedicated external build workspace.
+
+The reference build tools include:
+
+- System Python 3.14.4.
+- System PySide6 and Qt 6.10.2.
+- dpkg-deb 1.23.7.
+- Standard Linux filesystem and checksum utilities.
+
+Install the required build tools through the native package
+manager where necessary:
+
+    sudo apt install python3 python3-pyside6.qtgui dpkg coreutils
+
+Consult packaging/linux/control.in and
+packaging/linux/SYSTEM_REQUIREMENTS.md for runtime
+dependencies and their minimum versions.
+
+Do not reduce dependency requirements merely to make
+installation succeed on an unsupported distribution.
+
+### Acquire the approved upstream wheel
+
+The private Linux Playwright payload is reconstructed from
+this exact upstream artifact:
+
+    playwright-1.66.1-py3-none-manylinux1_x86_64.whl
+
+Expected SHA-256:
+
+    e7914239af3b60589b8f6c19ee6fb04a9d65ee094d1be30e7e839f5e71440aa7
+
+Acquire the wheel from the official Playwright distribution
+on PyPI. The wheel may be downloaded on a separate system
+and transferred to the build workspace.
+
+Use the PyPI release page:
+
+https://pypi.org/project/playwright/1.66.1/#files
+
+Select the exact filename above. Do not substitute another
+platform wheel or a source distribution.
+
+Verify the downloaded artifact before reconstruction:
+
+    sha256sum playwright-1.66.1-py3-none-manylinux1_x86_64.whl
+
+The recorded hash identifies the reviewed artifact.
+It is not independent authentication of the upstream publisher.
+
+### Reconstruct the private Playwright payload
+
+The repository contains the reconstruction tool:
+
+    packaging/linux/prepare_payload.py
+
+It uses only the Python standard library. It does not install,
+import or execute Playwright, Node.js or Chromium.
+
+From the source root, with an existing external workspace,
+run the following command using absolute input and output paths:
+
+    /usr/bin/python3 -E -s -B packaging/linux/prepare_payload.py \
+        --wheel /absolute/path/to/playwright-1.66.1-py3-none-manylinux1_x86_64.whl \
+        --output-dir /absolute/path/to/workspace/payload
+
+The output directory must not exist. Its parent must exist
+and must be controlled exclusively by the build operator.
+
+The tool verifies the wheel identity, validates archive paths
+and file types, retains the original upstream file contents
+and reconstructs the approved metadata.
+
+Exactly two original wheel files are excluded:
+
+- playwright/driver/node
+- playwright-1.66.1.dist-info/RECORD
+
+The bundled Node.js is replaced by the system Node.js at
+/usr/bin/node. The original RECORD is regenerated.
+
+The resulting payload contains:
+
+- 238 unchanged upstream files.
+- One regenerated RECORD.
+- One PROVENANCE.json.
+- One PAYLOAD.sha256.
+
+All eight reviewed license and notice files are retained.
+
+The total payload inventory is 241 files, with 240 entries
+in PAYLOAD.sha256. The manifest does not include itself.
+
+RECORD uses lexical string ordering, UTF-8, LF line endings
+and a final self-entry without checksum or size.
+
+PAYLOAD.sha256 uses path component ordering, lowercase
+SHA-256 digests, two spaces before each relative path
+and LF line endings.
+
+PROVENANCE.json uses sorted JSON keys, two-space indentation
+and a final LF.
+
+Expected regenerated RECORD SHA-256:
+
+    986f92da964ac40f659fb2dc93f4081c863776950bce88ccd028b85fd3dec229
+
+Expected PROVENANCE.json SHA-256:
+
+    d078b1c63cdf471178ca048cb79fed8558e08c864c91478619b7461fb2e24ec1
+
+Expected PAYLOAD.sha256 SHA-256:
+
+    134de4b95f0c774b35fc7809b1265c155d28fc1e8290a58b259d0ccdb4904fe2
+
+Verify the reconstructed payload:
+
+    cd /absolute/path/to/workspace/payload
+    sha256sum -c PAYLOAD.sha256
+    sha256sum PAYLOAD.sha256
+
+The reconstruction requires no historical development
+directory or previously generated payload.
+
+Do not bypass checksum validation when updating Playwright.
+A new upstream version requires review of the wheel,
+retained files, exclusions, licenses and output identities.
+
+### Source regression
+
+Before building a new candidate, execute the Linux regression
+suite in a separate development environment using:
+
+    requirements-linux-regression.lock.txt
+    run_linux_regression.py
+
+See TESTING.md for the environment preparation and execution
+procedure.
+
+Regression-only dependencies must not enter the native
+runtime package.
+
+### Build the native DEB
+
+Return to the source root.
+
+Create an empty external output directory and run:
+
+    /usr/bin/python3 -E -s -B packaging/linux/build_deb.py \
+        --payload /absolute/path/to/workspace/payload \
+        --output-dir /absolute/path/to/workspace/build-1 \
+        --version 1.2.0 \
+        --source-date-epoch 1798502400
+
+The reference epoch corresponds to 2026-12-29 00:00:00 UTC.
+
+The builder verifies the approved private payload, assembles
+the native package, generates the application icons and
+documentation, normalizes archive permissions and creates
+the DEB using dpkg-deb.
+
+It does not install the package, invoke privileged helpers
+or publish a release.
+
+The expected output filename is:
+
+    datamanie-widget_1.2.0_amd64.deb
+
+The Block C candidate is `datamanie-widget_1.2.0_amd64.deb` (2,407,880 bytes,
+289 regular files). SHA-256:
+
+    81c1cefc441db77e6a368863d6c1228b8092db7afe9818b25848eae570b20568
+
+The earlier package used the same filename. Its results apply only to that build.
+
+The historical pre-Block C package had SHA-256:
+
+    6c6283edd1ad178f3b87cb213d35486897e28a8ac4c5bd61d511474beb0df583
+
+Use the Block C digest to verify the selected candidate. The earlier digest identifies only the historical artifact.
+It is not a universal expected hash for subsequent builds
+from modified documentation or source snapshots.
+
+### Package verification
+
+Inspect the resulting package before installation:
+
+    dpkg-deb --info datamanie-widget_1.2.0_amd64.deb
+    dpkg-deb --contents datamanie-widget_1.2.0_amd64.deb
+    sha256sum datamanie-widget_1.2.0_amd64.deb
+
+Extract the package into a new temporary directory for
+independent verification.
+
+Verify the complete installed file inventory, runtime
+source contents, private payload, licenses, archive
+ownership, permissions and dependency metadata.
+
+The Block C package contains 289 regular files. The earlier build contained 287.
+
+The private Playwright payload must not contain the bundled
+Node.js executable. The native package must not contain
+regression tooling or privileged maintainer scripts.
+
+See:
+
+- ../packaging/linux/DISTRIBUTION_POLICY.md
+- ../packaging/linux/PAYLOAD_VERIFICATION.md
+- ../packaging/linux/THIRD_PARTY_NOTICES_LINUX.md
+
+### Repeated build verification
+
+Repeat the build into a second empty output directory using
+identical source inputs, payload, toolchain and epoch.
+
+Compare both packages using cmp and SHA-256.
+
+Two builds of the accepted 1.2.0 candidate produced
+byte-identical DEB archives in the same environment.
+
+The accepted reference build used the development worktree
+with before-and-after input integrity checks. It did not use
+a fresh Git clone.
+
+Independent clean-clone reproduction remains unverified.
+
+### Runtime acceptance
+
+Install the verified package through APT on a supported
+test system. Do not bypass package dependency checks.
+
+Verify package integrity with:
+
+    dpkg -V datamanie-widget
+
+An empty successful result means that dpkg reported no
+verification differences. It is not a complete security audit.
+
+The final 1.2.0 reference package passed acceptance on both
+supported Linux desktop environments.
+
+The following uninstall and recovery checks apply to the earlier Linux acceptance.
+Actual keep-settings uninstall, full purge, reinstallation,
+credential removal and login-triggered autostart were
+verified on Xfce.
+
+System dependencies are intentionally retained on uninstall.
+The application does not invoke automatic dependency removal.
+
+### Reconstruction and acceptance evidence
+
+DOCVER-02.B.4 reconstructed the payload twice directly from
+the approved upstream wheel.
+
+Both results matched the reference payload in all 241 files.
+All 240 manifest entries passed verification.
+
+The tool rejected an incorrect wheel and an existing output
+directory. These tests are not exhaustive adversarial ZIP
+archive validation.
+
+The reconstruction tool was added after the accepted DEB
+build. It does not enter the production runtime package.
+
+Block C recorded 1,439/1,439 passing Linux tests across 32 modules and 5/5 standalone scripts.
+The earlier Linux run passed 1,397/1,397 tests and 5/5 standalone scripts.
+
+Linux final acceptance: 2/2 supported environments accepted.
+
+Windows acceptance passed in Block B. Block D ended incomplete. Publication remains on HOLD.
+
+---
+
+## Windows build and historical records
+
+The following original documentation is retained for its
+historical build procedures and audit evidence. Historical
+status statements must be interpreted in their dated context.
+
 # Windows build
+
+### Localized HTML help
+
+The runtime help assets are `help/cs.html` and `help/en.html`.
+PyInstaller includes them under `_internal/help`; the Linux
+package installs them under `/usr/lib/datamanie-widget/help`.
+
+The Windows pre-installer runtime validator requires both
+files at their expected paths and checks SHA-256 identity
+against the source assets. Linked paths are rejected.
+
+The Linux builder copies the assets through its existing
+runtime inventory and verified file-copy mechanism.
+
+Pandoc 3.15 was used during development to convert the
+Markdown user guides into HTML. Conversion used sandboxed
+GFM input with raw HTML disabled, HTML5 output and no wrapping.
+The resulting HTML was adapted for standalone offline use.
+
+Pandoc is not a runtime dependency or a mandatory release
+build dependency. Release builds consume the reviewed HTML
+assets directly. Byte-for-byte regeneration of the adapted
+HTML from Markdown alone has not been established.
+
+Maintain both language versions of the Markdown guides and
+their corresponding HTML assets when user-facing behavior
+changes.
+
+### Windows installer path length
+
+A controlled Windows build reached the installer compilation
+stage but failed in Inno Setup with a long absolute path.
+The same distribution compiled successfully through a shorter
+temporary drive mapping, with its file hashes unchanged.
+
+Use a short absolute source snapshot path or a temporary
+unused drive mapping when necessary. Keep the virtual
+environment outside the source snapshot. Run the applicable
+release gates before removing the mapping.
+
+Do not disable security protections or bypass release gates.
 
 ## Controlled release build (DIST-01)
 
@@ -1040,3 +1386,53 @@ No new independent audit score is claimed.
 No commit, push, tag or release is authorized.
 
 Release status: HOLD.
+
+## Block B - Windows acceptance at closure
+
+The final Windows 1.2.0 candidate passed the controlled build,
+applicable automated regression and packaged acceptance on
+Windows 10 and Windows 11. See [Block B acceptance](BLOCK_B_ACCEPTANCE.md)
+for exact artifact identities, results and verification limitations.
+
+Earlier pending Windows acceptance statements are historical.
+Block C subsequently completed Linux revalidation. Block D ended incomplete.
+Release status: HOLD.
+
+
+## Block B - Final Windows build reference
+
+The final controlled Windows 1.2.0 build completed using a fresh short-path source snapshot and a new external virtual environment. All mandatory release gates passed. A short physical workspace path avoids the earlier Inno Setup path-length failure; a substituted drive may be expanded by Python path resolution.
+
+The final build used 22 hash-locked wheels, 669 source files and 888 distribution files. The installer size is 53406844 bytes. Exact artifact identities and archive references are recorded in [BLOCK_B_ACCEPTANCE.md](BLOCK_B_ACCEPTANCE.md).
+
+The final installer and build manifest are immutable evidence. Subsequent documentation changes are not part of that build snapshot. Windows byte-identical reproducibility, independent final installer extraction and clean-clone reproduction are not established by this build.
+
+
+## Block C - Current four-platform acceptance status
+
+Targeted Linux revalidation following Block B is complete.
+The current 1.2.0 candidates passed applicable automated
+regression and packaged acceptance on all four supported
+target environments.
+
+See [BLOCK_C_ACCEPTANCE.md](BLOCK_C_ACCEPTANCE.md) for the
+current artifact identities, verification results, evidence
+references and limitations.
+
+Earlier pending Linux revalidation statements are historical.
+The original accepted artifacts and historical evidence
+remain unchanged.
+
+Block D ended incomplete. Independent clean-clone reproduction remains unverified.
+See [release strategy](ROADMAP.md#release-strategy) for the publication decision.
+
+Release status: HOLD.
+
+The current Linux DEB contains 289 regular files and has
+SHA-256:
+
+    81c1cefc441db77e6a368863d6c1228b8092db7afe9818b25848eae570b20568
+
+Two builds using the same environment, reconstructed payload
+and source date epoch produced byte-identical packages.
+Independent clean-clone reproduction remains pending.

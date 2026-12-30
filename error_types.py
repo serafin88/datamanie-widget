@@ -10,6 +10,9 @@ class ErrorKind(Enum):
     MISSING_CREDENTIALS = 'missing_credentials'
     LOGIN_UNCONFIRMED = 'login_unconfirmed'
     LOGIN_REJECTED = 'login_rejected'
+    # Remote service protection requires explicit user intervention.
+    CAPTCHA_REQUIRED = 'captcha_required'
+    REQUEST_BLOCKED = 'request_blocked'
     SESSION_EXPIRED = 'session_expired'
     ACCESS_DENIED = 'access_denied'
     NETWORK_OFFLINE = 'network_offline'

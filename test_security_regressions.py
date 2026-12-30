@@ -102,22 +102,43 @@ assert (
 ), "chromium_sandbox must be explicitly True"
 assert "args" not in option_values, "Unexpected custom Chromium launch arguments"
 assert "channel" not in option_values, "Browser channel must be selected conditionally"
+assert "executable_path" not in option_values, "Browser executable must be selected conditionally"
 
-# Allow only the original assignment, Edge selection and launch binding.
+# Allow only initialization, approved platform browser selection and launch binding.
 edge_condition = ast.parse("sys.platform == " + repr("win32"), mode="eval").body
 edge_assignment = ast.parse("browser_options[" + repr("channel") + "] = " + repr("msedge")).body[0]
+linux_condition = ast.parse(
+    "sys.platform == 'linux'", mode="eval"
+).body
+linux_assignment = ast.parse(
+    "browser_options['executable_path'] = '/usr/bin/chromium'"
+).body[0]
+
 edge_blocks = [
     node for node in ast.walk(fetch)
     if isinstance(node, ast.If)
     and ast.dump(node.test) == ast.dump(edge_condition)
     and len(node.body) == 1
     and ast.dump(node.body[0]) == ast.dump(edge_assignment)
-    and not node.orelse
+    and len(node.orelse) == 1
+    and isinstance(node.orelse[0], ast.If)
+    and ast.dump(node.orelse[0].test) == ast.dump(linux_condition)
+    and len(node.orelse[0].body) == 1
+    and ast.dump(node.orelse[0].body[0]) == ast.dump(linux_assignment)
+    and not node.orelse[0].orelse
 ]
-assert len(edge_blocks) == 1, "Explicit Windows Edge channel selection missing"
+assert len(edge_blocks) == 1, (
+    "Approved Windows Edge and Linux Chromium executable selection missing"
+)
 edge_block = edge_blocks[0]
-assert assignments[0].lineno < edge_block.lineno < launch.lineno, (
-    "Browser option initialization or channel selection is out of order"
+linux_block = edge_block.orelse[0]
+assert (
+    assignments[0].lineno
+    < edge_block.lineno
+    < linux_block.lineno
+    < launch.lineno
+), (
+    "Browser option initialization or platform selection is out of order"
 )
 bindings = [
     keyword for keyword in launch.keywords
@@ -131,6 +152,7 @@ assert len(assignments[0].targets) == 1, "Unexpected browser_options assignment 
 allowed_names = {
     id(assignments[0].targets[0]),
     id(edge_block.body[0].targets[0].value),
+    id(linux_block.body[0].targets[0].value),
     id(bindings[0].value),
 }
 actual_names = {
@@ -193,10 +215,87 @@ for filename in font_modules:
             f"{getattr(node, 'lineno', '?')}"
         )
 
-# All application tooltip setters must use the escaping helper.
+import hashlib
+
+def tooltip_method_digest(node, text=source_text):
+    """Fingerprint reviewed source independently of AST dump formatting."""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.splitlines(keepends=True)
+    first = min(
+        [node.lineno] + [
+            decorator.lineno for decorator in node.decorator_list
+        ]
+    )
+    segment = "".join(lines[first - 1:node.end_lineno])
+    if not segment:
+        raise RuntimeError("Reviewed method source unavailable")
+    return hashlib.sha256(segment.encode("utf-8")).hexdigest()
+
+widget_class, = [
+    node for node in source.body
+    if isinstance(node, ast.ClassDef) and node.name == "Widget"
+]
+
+reviewed_tooltip_methods = {
+    "_init_tray": "e96c5adf2b80e8e6c88bf1be0bb94ed6a35ddf74abde2190ee7ce5e1bf9565cb",
+    "_update_tray": "316a2b1441dbd828e37fa6e027142fb7c53a527cc52d259a359edbe16e7edf87",
+    "update_credit_presentation": "8e27a425b615531f1f90b2b3b66a57901b58f2fe5a630a36357eca0a30dae6d0",
+}
+
+reviewed_tooltip_calls = {
+    "_init_tray": "self._tray.setToolTip(APP_NAME)",
+    "_update_tray": "tray.setToolTip(text)",
+    "update_credit_presentation": "widget.setToolTip(tooltip)",
+}
+
+# Verify the constant used by the initial tray tooltip.
+app_name_assignments = [
+    node for node in ast.walk(source)
+    if isinstance(node, ast.Name)
+    and node.id == "APP_NAME"
+    and isinstance(node.ctx, ast.Store)
+]
+assert len(app_name_assignments) == 1
+app_name_definition = ast.parse(
+    "APP_NAME = 'Datamanie Widget'"
+).body[0]
+assert any(
+    ast.dump(node) == ast.dump(app_name_definition)
+    for node in source.body
+), "Unexpected application name definition"
+
+specialized_tooltips = set()
+
+for method_name, digest in reviewed_tooltip_methods.items():
+    method, = [
+        node for node in widget_class.body
+        if isinstance(node, ast.FunctionDef)
+        and node.name == method_name
+    ]
+
+    assert tooltip_method_digest(method) == digest, (
+        f"Specialized tooltip method requires review: {method_name}"
+    )
+
+    expected_call = ast.parse(
+        reviewed_tooltip_calls[method_name], mode="eval"
+    ).body
+
+    actual_calls = calls_named(method, "setToolTip")
+
+    assert len(actual_calls) == 1
+    assert ast.dump(actual_calls[0]) == ast.dump(expected_call)
+
+    specialized_tooltips.add(id(actual_calls[0]))
+
+assert len(specialized_tooltips) == 3
+
+# All other application tooltips must use the existing escaping helper.
 tooltips = calls_named(source, "setToolTip")
 assert tooltips, "No application tooltip setters found"
 for tooltip in tooltips:
+    if id(tooltip) in specialized_tooltips:
+        continue
     assert len(tooltip.args) == 1 and not tooltip.keywords
     argument = tooltip.args[0]
     assert (
@@ -426,6 +525,15 @@ def distribution_guard_case(files, expected_code, diagnostic):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"synthetic-test-file")
 
+            # Supply the required help assets without weakening the guard.
+            for language in ("cs", "en"):
+                relative = Path("help") / (language + ".html")
+                destination = dist / "_internal" / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(
+                    (distribution_root / relative).read_bytes()
+                )
+
         result = subprocess.run(
             [
                 sys.executable, "-X", "utf8", "-B",
@@ -619,6 +727,17 @@ def check_unused_image_plugins(project_root):
         plugins = dist / "_internal" / "PySide6" / "plugins"
         plugins = plugins / "imageformats"
         plugins.mkdir(parents=True)
+
+        # This isolated guard copy requires matching source and bundled help.
+        for language in ("cs", "en"):
+            relative = Path("help") / (language + ".html")
+            content = (project_root / relative).read_bytes()
+            for destination in (
+                root / relative,
+                dist / "_internal" / relative,
+            ):
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(content)
 
         def run_guard():
             return subprocess.run(

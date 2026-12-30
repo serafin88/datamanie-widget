@@ -492,50 +492,106 @@
     },
     {
       "category": "possible literal secret",
-      "file_sha256": "5e26b2a62284b832daa158ec84724c585a92f6eb6e5807481a29a3a7b88d3c22",
+      "file_sha256": "fe647b00657752c6327e16e07dd69bdf15f3a66988ad779a2b309af8aa372a57",
       "line": 12,
       "path": "o2_auth.py",
       "reason": "Keyring entry identifier, not a credential"
     },
     {
       "category": "email",
-      "file_sha256": "77716e817dc0e03312bcb574a3e14beae6e75648bac83c321330496e5f5fb810",
-      "line": 36,
+      "file_sha256": "6638b93e98880a252018fca6a12e041b780755c8ee1456ac73c742f5ae039ba7",
+      "line": 173,
+      "path": "test_auth_protection.py",
+      "reason": "Synthetic invalid-origin URL test"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 342,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 455,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 511,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 604,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 689,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 723,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "3de9ac39e87d8e394e34b38a470490525b8f2eedfd8963c8a197f30e562a6acf",
+      "line": 745,
+      "path": "test_credentials_lifecycle.py",
+      "reason": "Synthetic credential lifecycle test fixture"
+    },
+    {
+      "category": "email",
+      "file_sha256": "0b916a3f6afd6eeb88bd6cd0245d7129e5bf52edf7b4669721d77958c5e38270",
+      "line": 38,
       "path": "test_error_labels.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "possible Czech phone",
-      "file_sha256": "77716e817dc0e03312bcb574a3e14beae6e75648bac83c321330496e5f5fb810",
-      "line": 36,
+      "file_sha256": "0b916a3f6afd6eeb88bd6cd0245d7129e5bf52edf7b4669721d77958c5e38270",
+      "line": 38,
       "path": "test_error_labels.py",
       "reason": "Sanitization test fixture; actual number origin not independently verified"
     },
     {
       "category": "possible Czech phone",
-      "file_sha256": "77716e817dc0e03312bcb574a3e14beae6e75648bac83c321330496e5f5fb810",
-      "line": 37,
+      "file_sha256": "0b916a3f6afd6eeb88bd6cd0245d7129e5bf52edf7b4669721d77958c5e38270",
+      "line": 39,
       "path": "test_error_labels.py",
       "reason": "Sanitization test fixture; actual number origin not independently verified"
     },
     {
       "category": "email",
-      "file_sha256": "2b5b0329b4f4bb598d467f1de63b6ba0de2087a5307773d9e11c8978635315b8",
-      "line": 1879,
+      "file_sha256": "c6de8f9af19d537b051fbf46f63c6bd1db9148d2e8317ecfdc2a890205cfcc95",
+      "line": 2041,
       "path": "test_request_worker.py",
       "reason": "Negative URL userinfo security test"
     },
     {
       "category": "email",
-      "file_sha256": "2b5b0329b4f4bb598d467f1de63b6ba0de2087a5307773d9e11c8978635315b8",
-      "line": 1904,
+      "file_sha256": "c6de8f9af19d537b051fbf46f63c6bd1db9148d2e8317ecfdc2a890205cfcc95",
+      "line": 2066,
       "path": "test_request_worker.py",
       "reason": "Negative URL userinfo security test"
     },
     {
       "category": "email",
-      "file_sha256": "2b5b0329b4f4bb598d467f1de63b6ba0de2087a5307773d9e11c8978635315b8",
-      "line": 1907,
+      "file_sha256": "c6de8f9af19d537b051fbf46f63c6bd1db9148d2e8317ecfdc2a890205cfcc95",
+      "line": 2069,
       "path": "test_request_worker.py",
       "reason": "Negative URL userinfo security test"
     },
@@ -548,64 +604,71 @@
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 31,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 37,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 46,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 56,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 69,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 74,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "bbc5c9e709d1e81ac2a125ad9cd9aa65b903b60b97cd8f1ea996c157521c4ea3",
+      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
       "line": 78,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "1fa7828d5d142ded8eabecbfb256883cf8e143778078e33907e4d08ad3f792f5",
+      "file_sha256": "651b6bbc0d76c04c2134601adec15892479fbea22d28161d205a7fa82207dd65",
+      "line": 32,
+      "path": "test_source_inventory.py",
+      "reason": "Synthetic Git identity in isolated test repository"
+    },
+    {
+      "category": "email",
+      "file_sha256": "e2b213fe345aae35b5d74d87517b064783c9d23ee5a56f5c6b40cc377716a42b",
       "line": 32,
       "path": "test_widget_gui.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "24424da01c6c1d1788fb870b1e645c377b6a220e6abf11b02421d064d74fce66",
-      "line": 323,
+      "file_sha256": "3bd3d7eff4bf2a2104d74dcb74ebfe01fe83180d2626af17d95c7b9ed9c36b87",
+      "line": 327,
       "path": "test_worker_lifecycle.py",
       "reason": "Reviewed synthetic test context"
     }

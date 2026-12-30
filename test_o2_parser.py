@@ -65,16 +65,30 @@ class BalanceTests(unittest.TestCase):
         self.assertEqual(parse_data(balance(availableAmount=104857600))["remaining_gb"], 100)
 
     def test_negative_remaining(self):
-        with self.assertRaises(ValueError):
-            parse_data(balance(availableAmount=-1))
+        result = parse_data(balance(availableAmount=-1))
+        self.assertEqual(result["total_gb"], 100)
+        self.assertIsNone(result["remaining_gb"])
+        self.assertEqual(result["expiry_iso"], "2027-01-15T12:00:00+01:00")
 
     def test_remaining_above_total(self):
-        with self.assertRaises(ValueError):
-            parse_data(balance(availableAmount=104857601))
+        result = parse_data(balance(availableAmount=104857601))
+        self.assertIsNone(result["total_gb"])
+        self.assertIsNone(result["remaining_gb"])
+        self.assertEqual(result["expiry_iso"], "2027-01-15T12:00:00+01:00")
 
     def test_zero_total(self):
-        with self.assertRaises(ValueError):
-            parse_data(balance(grantedAmount=0, availableAmount=0))
+        result = parse_data(balance(grantedAmount=0, availableAmount=0))
+        self.assertIsNone(result["total_gb"])
+        self.assertEqual(result["remaining_gb"], 0)
+
+    def test_no_usable_account_values(self):
+        from error_types import InvalidDataError
+        with self.assertRaises(InvalidDataError):
+            parse_data(balance(
+                grantedAmount=0,
+                availableAmount=-1,
+                validTo=""
+            ))
 
     def test_invalid_root(self):
         with self.assertRaises(ValueError):
@@ -191,10 +205,12 @@ class SubscriptionSelectionTests(unittest.TestCase):
         before = copy.deepcopy(self.payload)
         self.select(phone=self.phone)
         self.assertEqual(self.payload, before)
-    def test_missing_balance_propagates(self):
+    def test_missing_total_preserves_remaining(self):
         del self.payload["grantedAmount"]
-        with self.assertRaises(ValueError):
-            self.select()
+        result = self.select()
+        self.assertIsNone(result["total_gb"])
+        self.assertEqual(result["remaining_gb"], 50)
+        self.assertEqual(result["dashboard_ref"], self.ref)
     def test_rejection_precedes_parsing(self):
         del self.payload["grantedAmount"]
         self.payload["productCode"] = "123"

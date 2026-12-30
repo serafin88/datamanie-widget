@@ -18,6 +18,7 @@ import shutil
 import threading
 from typing import Any
 from error_types import ErrorKind, error_kind
+from data_validation import REFRESH_INTERVALS
 from data_validation import read_json_object, validate_settings, validate_session_settings, validate_account_data, validate_refresh_session, validate_session_write
 from data_validation import SESSION_BLOCK_REASONS
 from o2_auth import credential_state
@@ -29,11 +30,11 @@ from o2_parser import _walk_containers, response_shape, parse_data, discover_ref
 from contextlib import contextmanager
 
 from PySide6.QtCore import Qt, QThread, Signal, QTimer, QPoint, Slot
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QActionGroup
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QActionGroup, QIcon
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu,
-                               QPushButton, QVBoxLayout, QWidget, QGridLayout, QDialog, QFormLayout, QLineEdit, QDialogButtonBox, QMessageBox)
+                               QPushButton, QVBoxLayout, QWidget, QGridLayout, QDialog, QFormLayout, QLineEdit, QDialogButtonBox, QMessageBox, QSystemTrayIcon)
 
-from translations import tr, set_language, display_number, display_date, display_credit, display_percent
+from translations import tr, set_language, display_number, display_date, display_credit, display_percent, display_credit_balances
 
 APP_NAME = 'Datamanie Widget'
 BG = '#fcfcfc'
@@ -176,7 +177,9 @@ def classify_error(message: str) -> tuple[str, str]:
         'product_not_found': 'Datamanie nenalezena',
         'missing_credentials': 'Chybí přihlášení',
         'login_unconfirmed': 'Přihlášení neověřeno',
-        'login_rejected': 'Chybné přihlášení',
+        'login_rejected': 'Přihlášení odmítnuto',
+        'captcha_required': 'Vyžadováno ověření',
+        'request_blocked': 'Přístup zablokován',
         'session_expired': 'Přihlášení vypršelo',
         'access_denied': 'Přístup zamítnut',
         'network_offline': 'Bez připojení',
@@ -197,6 +200,8 @@ def error_advice(category: str) -> str:
         'product_not_found': 'Ověřte aktivní balíček v Moje O₂.',
         'missing_credentials': 'Nastavte e-mail a heslo.',
         'login_rejected': 'Zkontrolujte e-mail a heslo.',
+        'captcha_required': 'O₂ vyžaduje ruční ověření v prohlížeči.\nDiagnostika > Spustit test s viditelným prohlížečem',
+        'request_blocked': 'O₂ zablokovalo přístup. Zkuste aktualizaci později.',
         'login_unconfirmed': 'Ověřte přihlášení v Moje O₂.',
         'session_expired': 'Zkuste nastavit přihlašovací údaje znovu.',
         'network_offline': 'Zkontrolujte připojení k internetu.',
@@ -335,6 +340,7 @@ class Widget(QWidget):
         set_language(self.language)
         self.interval = self.settings["refresh_minutes"]
         self._transient_failures = 0
+        self._auth_protection_hold = None
         self.blocked = not demo and self.settings["session_reset_pending"]
         self.configured = demo or (not self.blocked and bool(get_credentials()))
         self.theme = self.settings["theme"]
@@ -346,7 +352,7 @@ class Widget(QWidget):
         self.error_label = ""
         self.values = {}
         if demo:
-            self.values = dict(remaining_gb=80.25, total_gb=100, credit=408, expiry="20.11.2026", updated_at=None)
+            self.values = dict(remaining_gb=80.25, total_gb=100, credit=408, bonus_credit=0, expiry="20.11.2026", updated_at=None)
         elif self.configured and not self.blocked:
             cached, cache_status = read_json_object(CACHE)
             if cache_status == "ok":
@@ -360,6 +366,10 @@ class Widget(QWidget):
         # Track request validity independently of worker execution.
         self._fetch_generation = 0
         self._refresh_pending = False
+        # A pending edit waits until the owned worker is released.
+        # An active edit excludes refreshes and duplicate dialogs.
+        self._credentials_edit_pending = False
+        self._credentials_edit_active = False
         self._closing = False
         self.drag_start = None
         self.setWindowTitle(APP_NAME)
@@ -367,6 +377,7 @@ class Widget(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFixedSize(self.px(280), self.px(250))
         self.build_ui()
+        self._init_tray()
         self.update_values()
         if self.settings.get('x') is not None:
             self.move(int(self.settings['x']), int(self.settings['y']))
@@ -390,6 +401,210 @@ class Widget(QWidget):
         self._dpi_rebuild_timer.timeout.connect(self._dpi_rebuild)
         if not demo and not self.paused and self.configured and not self.blocked:
             QTimer.singleShot(500, self.refresh)
+
+
+    def _init_tray(self):
+        """Create a shared Windows and Linux notification-area icon."""
+        self._tray = None
+        self._tray_hidden = False
+        # Temporary minimization is never stored in preferences.
+        self._tray_minimized = False
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+
+        # The same resource is available in source and frozen builds.
+        icon = QIcon(str(Path(__file__).resolve().with_name("DatamanieWidget.ico")))
+        if icon.isNull():
+            return
+
+        self._tray = QSystemTrayIcon(icon, self)
+        self._tray_menu = QMenu(self)
+        # The checked action represents the actual persistent hide mode.
+        self._tray_hide_action = self._tray_menu.addAction(
+            tr("Skr\u00fdt widget")
+        )
+        self._tray_hide_action.setCheckable(True)
+        self._tray_hide_action.setChecked(False)
+        self._tray_hide_action.triggered.connect(self._set_tray_hidden)
+        self._tray_menu.addSeparator()
+        self._tray_exit_action = self._tray_menu.addAction(
+            tr("Ukon\u010dit"), self.close
+        )
+        self._tray.setContextMenu(self._tray_menu)
+        self._tray.activated.connect(self._tray_activated)
+        self._tray.setToolTip(APP_NAME)
+        self._tray.show()
+
+    def _tray_activated(self, reason):
+        """Toggle temporary minimization without changing preferences."""
+        if reason != QSystemTrayIcon.ActivationReason.Trigger:
+            return
+        if self._closing or self._tray_hidden:
+            return
+        if QApplication.activeModalWidget() is not None:
+            return
+
+        # Qt.Tool activity can disagree with the X11 window manager.
+        # Use the native state only for explicit notification-area clicks.
+        native = None
+        if sys.platform == 'linux' and QApplication.platformName() == 'xcb':
+            from tray_linux import is_active, activate
+            native = (is_active, activate)
+
+        active = False
+        if self.isVisible():
+            if native is not None:
+                active = native[0]('xcb', int(self.winId()))
+            else:
+                active = None
+                # The Windows shell may take foreground focus before
+                # Qt delivers the notification-area activation signal.
+                if sys.platform == 'win32':
+                    tracker = getattr(self, '_windows_tray_tracker', None)
+                    if tracker is not None:
+                        active = tracker.is_active()
+            # None means native tracking is unavailable, not inactive.
+            # Preserve the Qt fallback for unsupported or failed tracking.
+            if active is None:
+                active = self.isActiveWindow()
+
+        # A visible but inactive widget must be raised, not hidden.
+        if active:
+            self._minimize_to_tray()
+        elif native is not None:
+            self._show_from_tray(native_activate=native[1])
+        else:
+            self._show_from_tray()
+
+    def _minimize_to_tray(self):
+        """Temporarily hide the widget while retaining background activity."""
+        if self._closing or self._tray_hidden:
+            return False
+        if QApplication.activeModalWidget() is not None:
+            return False
+        if self._tray is None or not self._tray.isVisible():
+            return False
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
+
+        # Do not change the persistent action or saved hide preference.
+        # Explicit visibility changes invalidate remembered activity.
+        self._tray_minimized = True
+        if sys.platform == 'win32':
+            tracker = getattr(self, '_windows_tray_tracker', None)
+            if tracker is not None:
+                tracker.reset()
+        self.hide()
+        return True
+
+    def _show_from_tray(self, native_activate=None):
+        """Restore presentation without changing the saved preference."""
+        if self._closing:
+            return
+        self._tray_hidden = False
+        self._tray_minimized = False
+        if self._tray is not None:
+            self._tray_hide_action.setChecked(False)
+        # Preserve the accepted X11 activation sequence without
+        # unnecessarily remapping an already visible normal window.
+        if native_activate is not None:
+            if not self.isVisible() or self.isMinimized():
+                self.showNormal()
+            if native_activate('xcb', int(self.winId())):
+                return
+
+        if sys.platform == 'win32':
+            tracker = getattr(self, '_windows_tray_tracker', None)
+            if tracker is not None:
+                tracker.reset()
+
+        # Keep the original Qt path for unsupported platforms,
+        # recoverable native failures and automatic recovery.
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _hide_to_tray(self):
+        """Hide presentation only when a recovery path is available."""
+        if self._closing or QApplication.activeModalWidget() is not None:
+            return False
+        if self._tray is None or not self._tray.isVisible():
+            return False
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
+        self._tray_hidden = True
+        self._tray_minimized = False
+        if sys.platform == 'win32':
+            tracker = getattr(self, '_windows_tray_tracker', None)
+            if tracker is not None:
+                tracker.reset()
+        self._tray_hide_action.setChecked(True)
+        self.hide()
+        return True
+
+    def _set_tray_hidden(self, checked):
+        """Apply an explicit user choice and persist ordinary preferences."""
+        if self._closing:
+            return
+        if checked:
+            if not self._hide_to_tray():
+                self._tray_hide_action.setChecked(self._tray_hidden)
+                return
+        else:
+            self._show_from_tray()
+
+        # Use the existing guarded preference writer.
+        # Blocked sessions may change presentation in memory only.
+        self.settings["hide_widget"] = bool(checked)
+        self.persist_preferences()
+
+    def _restore_tray_visibility(self):
+        """Restore saved visibility without rewriting preferences."""
+        # Setup and account recovery must remain accessible.
+        if (
+            self.settings.get("hide_widget", False)
+            and self.configured
+            and not self.blocked
+            and self._hide_to_tray()
+        ):
+            return
+        self.show()
+
+    def _update_tray(self):
+        """Reflect validated account state without requesting new data."""
+        tray = getattr(self, "_tray", None)
+        if tray is None or self._closing:
+            return
+
+        # Recover either hidden state if its tray becomes unavailable.
+        if (self._tray_hidden or self._tray_minimized) and (
+            not tray.isVisible()
+            or not QSystemTrayIcon.isSystemTrayAvailable()
+        ):
+            self._show_from_tray()
+
+        text = APP_NAME
+
+        # Never expose cached account data across a blocked session.
+        if self.values and (self.demo or (self.configured and not self.blocked)):
+            remaining = self.values.get("remaining_gb")
+            if remaining is not None:
+                text += "\n" + tr("Zb\u00fdvaj\u00edc\u00ed data: ") + number(float(remaining)) + " GB"
+                if not self.demo and (self.last_error or self._auth_protection_hold is not None or self.is_data_stale()):
+                    text += "\n" + tr("Neaktu\u00e1ln\u00ed data")
+        if not self.demo and not self.blocked and self._auth_protection_hold is not None:
+            label, _ = classify_error(self._auth_protection_hold)
+            text += '\n' + tr(label)
+        if tray.toolTip() != text:
+            tray.setToolTip(text)
+
+    def _translate_tray(self):
+        """Update existing actions without recreating the tray icon."""
+        if getattr(self, "_tray", None) is None:
+            return
+        self._tray_hide_action.setText(tr("Skr\u00fdt widget"))
+        self._tray_exit_action.setText(tr("Ukon\u010dit"))
+        self._update_tray()
 
     def _dpi_signature(self):
         """Read effective window and screen DPI and logical screen geometry."""
@@ -530,7 +745,7 @@ class Widget(QWidget):
         l.setFont(f)
         l.setProperty('colorRole', 'muted' if color == MUTED else ('accent' if color == BLUE else 'text'))
         self._labels.append(l)
-        l.setStyleSheet(f'color:{color}; background: transparent;')
+        l.setStyleSheet(f'QLabel {{ color:{color}; background:transparent; }}')
         return l
 
     def build_ui(self):
@@ -541,10 +756,16 @@ class Widget(QWidget):
         header = QHBoxLayout()
         header.setSpacing(max(1, self.px(5)))
         header.addWidget(self.label('◉', 14, BLUE))
-        header.addWidget(self.label('O₂ DATAMANIE', 12, TEXT, True))
+        header.addWidget(self.label('O₂ DATAMANIE', 10, TEXT, True))
         header.addStretch()
-        self.status = self.label(tr('● Ukázka') if self.demo else tr('● Načítání'), 8, '#157740')
-        self.status.setStyleSheet(self.scaled_style('background:#d9f5e4; border-radius:11px; color:#14733e; padding:4px 7px;'))
+        self.status = self.label(tr('● Ukázka') if self.demo else tr('● Načítání'), 7, '#157740')
+        self.status.setStyleSheet(self.scaled_style(
+            'QLabel { background:#d9f5e4; border-radius:9px; '
+            'color:#14733e; padding:4px 7px; }'
+            'QToolTip { background-color:#d9f5e4; color:#14733e; '
+            'border:1px solid #14733e; border-radius:0; '
+            'padding:4px 7px; }'
+        ))
         header.addWidget(self.status)
         root.addLayout(header)
         root.addSpacing(max(1, self.px(10)))
@@ -556,6 +777,10 @@ class Widget(QWidget):
         amount.addWidget(self.total)
         amount.addStretch()
         root.addLayout(amount)
+        # Show package renewal directly below the remaining allowance.
+        self.expiry = self.label(tr('Obnova: ') + '\u2014', 9, MUTED)
+        self.expiry.setWordWrap(False)
+        root.addWidget(self.expiry)
         root.addSpacing(max(1, self.px(9)))
         self.progress = ProgressTrack()
         self.progress.setFixedHeight(max(1, self.px(10)))
@@ -580,30 +805,39 @@ class Widget(QWidget):
         line.setStyleSheet('background:#e8e8e8;')
         root.addWidget(line)
         root.addSpacing(max(1, self.px(12)))
-        # Two shared rows align the values on the same baseline.
-        # Both heading and date share the right edge of the available area;
-        # no fixed positions or wrapping; 280x250 is the 100% base size.
-        columns = QGridLayout()
-        columns.setContentsMargins(0, 0, 0, 0)
-        columns.setHorizontalSpacing(0)
-        columns.setVerticalSpacing(max(1, self.px(5)))
-        columns.setColumnMinimumWidth(0, self.px(125))
-        columns.setColumnStretch(1, 1)  # right column fills remaining width
-        credit_title = self.label(tr('Kredit'), 9, MUTED)
-        date_title = self.label(tr('Obnova balíčku'), 9, MUTED)
+        # Keep credit in a single row with a shared tooltip surface.
+        # Detailed balance information and expiry dates are rendered separately.
+        self.credit_row = QWidget()
+        credit_layout = QHBoxLayout(self.credit_row)
+        credit_layout.setContentsMargins(0, 0, 0, 0)
+        credit_layout.setSpacing(max(1, self.px(4)))
+
+        self.credit_title = self.label(tr('Kredit') + ':', 9, MUTED)
         self.credit = self.label(display_credit(None), 12, TEXT, True)
-        self.expiry = self.label('—', 12, TEXT, True)
-        self.expiry.setWordWrap(False)
-        self.expiry.setMinimumWidth(max(1, self.px(107)))  # Reserve date width in both languages.
-        for label in (credit_title, self.credit):
-            label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        for label in (date_title, self.expiry):
-            label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        columns.addWidget(credit_title, 0, 0)
-        columns.addWidget(date_title, 0, 1)
-        columns.addWidget(self.credit, 1, 0)
-        columns.addWidget(self.expiry, 1, 1)
-        root.addLayout(columns)
+
+        self.credit_title.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.credit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+        credit_layout.addWidget(self.credit_title)
+        credit_layout.addStretch(1)
+        # Keep the fallback marker compact and visually secondary.
+        credit_amount_layout = QHBoxLayout()
+        credit_amount_layout.setContentsMargins(0, 0, 0, 0)
+        credit_amount_layout.setSpacing(0)
+        credit_amount_layout.addWidget(self.credit)
+        self.credit_marker = self.label('*', 8, MUTED)
+        self.credit_marker.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.credit_marker.hide()
+        credit_amount_layout.addWidget(self.credit_marker)
+        credit_layout.addLayout(credit_amount_layout)
+
+        root.addWidget(self.credit_row)
+        root.addSpacing(max(1, self.px(12)))
+
+        self.credit_divider = QFrame()
+        self.credit_divider.setFixedHeight(max(1, self.px(1)))
+        self.credit_divider.setStyleSheet('background:#e8e8e8;')
+        root.addWidget(self.credit_divider)
         root.addStretch()
         footer = QGridLayout()
         footer.setContentsMargins(0, 0, 0, 0)
@@ -641,11 +875,32 @@ class Widget(QWidget):
         for item in self._labels:
             role = item.property('colorRole')
             color = BLUE if role == 'accent' else (muted if role == 'muted' else fg)
-            item.setStyleSheet(f'color:{color}; background:transparent;')
+            item.setStyleSheet(f'QLabel {{ color:{color}; background:transparent; }}')
         self.progress.setStyleSheet(self.scaled_style('background:#424956; border-radius:5px;' if self.theme == 'dark' else 'background:#ededed; border-radius:5px;'))
         self.fill.setStyleSheet(self.scaled_style(f'background:{BLUE}; border-radius:5px;'))
-        self.divider.setStyleSheet('background:#3b424e;' if self.theme == 'dark' else 'background:#e8e8e8;')
+        divider_style = 'background:#3b424e;' if self.theme == 'dark' else 'background:#e8e8e8;'
+        self.divider.setStyleSheet(divider_style)
+        self.credit_divider.setStyleSheet(divider_style)
         self.settings_button.setStyleSheet(self.scaled_style('QPushButton {border:0;background:transparent;color:%s;font-size:17px;}' % muted))
+        # Apply a consistent tooltip style throughout this process.
+        # Preserve the native platform style for menus and dialogs.
+        dark = self.theme == 'dark'
+        tooltip_bg = '#20242d' if dark else BG
+        tooltip_fg = muted
+        # Match the rectangular tooltip border to its text color.
+        tooltip_border = tooltip_fg
+
+        tooltip_style = self.scaled_style(
+            f'QToolTip {{ background-color:{tooltip_bg};'
+            f'color:{tooltip_fg}; border:1px solid {tooltip_border};'
+            'border-radius:0; padding:6px; }'
+        )
+
+        from PySide6.QtWidgets import QToolTip
+
+        QToolTip.hideText()
+        QApplication.instance().setStyleSheet(tooltip_style)
+
         self.setToolTip(safe_tooltip('Datamanie Widget'))
         self.update_status()
         self.update()
@@ -659,6 +914,13 @@ class Widget(QWidget):
         self.persist_preferences()
         self.apply_theme()
 
+        # Rebuild credit details using the new theme separator color.
+        # Never restore account details from a blocked session.
+        values = self.values if (
+            self.demo or (self.configured and not self.blocked)
+        ) else None
+        self.update_credit_presentation(values)
+
     def resizeEvent(self, event):
         """Update the progress bar after a resize."""
         super().resizeEvent(event)
@@ -668,8 +930,12 @@ class Widget(QWidget):
         """Size the progress fill from the remaining allowance."""
         if not hasattr(self, 'fill'):
             return
-        total = self.values.get('total_gb', 100) or 100
-        available = self.values.get('remaining_gb', 0) or 0
+        total = self.values.get('total_gb')
+        available = self.values.get('remaining_gb')
+        # Unknown allowance values must not produce a misleading fill.
+        if total is None or available is None or total <= 0:
+            self.fill.setGeometry(0, 0, 0, self.progress.height())
+            return
         ratio = max(0, min(1, available / total))
         self.fill.setGeometry(0, 0, int(self.progress.width() * ratio), self.progress.height())
 
@@ -756,6 +1022,13 @@ class Widget(QWidget):
             message, bg, fg = tr('● Pozastaveno'), '#fff0cb', '#7a5300'
         elif self.fetching:
             message, bg, fg = tr('● Načítání'), '#dcecff', '#164f85'
+        elif self._auth_protection_hold is not None:
+            label, category = classify_error(self._auth_protection_hold)
+            message = '● ' + tr(label)
+            if category == ErrorKind.CAPTCHA_REQUIRED.value:
+                bg, fg = '#fff0cb', '#7a5300'
+            else:
+                bg, fg = '#ffe4df', '#9b3026'
         elif self.last_error:
             message, bg, fg = '● ' + (tr(self.error_label) if self.error_label else tr('Chyba')), '#ffe4df', '#9b3026'
         elif not self.values:
@@ -767,11 +1040,23 @@ class Widget(QWidget):
         if self.blocked and not self.demo:
             label, hint = self.block_details()
             self.status.setToolTip(safe_tooltip(chr(10).join((message, label, hint))))
+        elif not self.demo and self._auth_protection_hold is not None:
+            self.status.setToolTip(safe_tooltip(
+                message + '\n' + tr(error_advice(self._auth_protection_hold))
+                + '\n' + tr('Automatické aktualizace jsou pozastaveny.')
+            ))
         else:
             self.status.setToolTip(safe_tooltip(message))
         available = max(1, self.width() - self.px(164))
+        self._update_tray()
         self.status.setText(self.status.fontMetrics().elidedText(message, Qt.ElideRight, available))
-        self.status.setStyleSheet(self.scaled_style(f'background:{bg};border-radius:11px;color:{fg};padding:4px 7px;'))
+        self.status.setStyleSheet(self.scaled_style(
+            f'QLabel {{ background:{bg}; border-radius:9px; '
+            f'color:{fg}; padding:4px 7px; }}'
+            f'QToolTip {{ background-color:{bg}; color:{fg}; '
+            f'border:1px solid {fg}; border-radius:0; '
+            'padding:4px 7px; }'
+        ))
 
     def update_allowance_labels(self, available=None, total=None):
         'Fit allowance labels into the available width without losing full values.'
@@ -791,6 +1076,78 @@ class Widget(QWidget):
             label.setText(shown)
             label.setToolTip(safe_tooltip(full_text if shown != full_text else str()))
 
+    def update_credit_presentation(self, values=None):
+        """Render credit and expiry details without network or storage access."""
+        values = values or {}
+        credit = values.get('credit')
+        bonus = values.get('bonus_credit')
+        reported = values.get('credit_reported')
+
+        formatted = display_credit_balances(credit, bonus, reported)
+        fallback = credit is None and bonus is None and reported is not None
+
+        # Display the marker only for an unclassified reported balance.
+        self.credit.setText(formatted.removesuffix('*') if fallback else formatted)
+        self.credit_marker.setVisible(fallback)
+
+        def expiry_text(key):
+            """Display an available timestamp using the selected language."""
+            value = values.get(key)
+            if isinstance(value, str) and 'T' in value:
+                try:
+                    return display_date(
+                        datetime.fromisoformat(value), timestamp=True
+                    )
+                except (ValueError, TypeError, OverflowError):
+                    pass
+            return '\u2014'
+
+        details = []
+
+        # Explain the asterisk only when the unclassified fallback is shown.
+        if credit is None and bonus is None and reported is not None:
+            details.extend((
+                tr('* Rozd\u011blen\u00ed kreditu nen\u00ed dostupn\u00e9.'),
+                tr('Dostupn\u00fd \u00fadaj o kreditu') + ': '
+                + display_credit_balances(reported, 0),
+                '',
+            ))
+
+        details.extend((
+            tr('Standardn\u00ed kredit') + ': '
+            + display_credit_balances(credit, 0),
+            tr('Platnost') + ': ' + expiry_text('credit_expiry_iso'),
+            '',
+            tr('Bonusov\u00fd kredit') + ': '
+            + display_credit_balances(bonus, 0),
+            tr('Platnost') + ': ' + expiry_text('bonus_credit_expiry_iso'),
+        ))
+
+        # Render only trusted markup; escape every dynamic text fragment.
+        # Separate standard and bonus balances with a horizontal rule.
+        sections = []
+        lines = []
+        for detail in details:
+            if detail:
+                lines.append(html_escape(detail, quote=True))
+            elif lines:
+                sections.append('<br>'.join(lines))
+                lines = []
+
+        if lines:
+            sections.append('<br>'.join(lines))
+
+        divider_color = '#3b424e' if self.theme == 'dark' else '#e8e8e8'
+        separator = f'<hr color="{divider_color}">'
+        tooltip = '<qt>' + separator.join(sections) + '</qt>'
+
+        # Replace previous details on every surface, including after sign-out.
+        for widget in (
+            self.credit_row, self.credit_title,
+            self.credit, self.credit_marker,
+        ):
+            widget.setToolTip(tooltip)
+
     def update_values(self):
         """Render current values and status without initiating network requests."""
         # Clear derived presentation state before rendering current values.
@@ -799,15 +1156,27 @@ class Widget(QWidget):
             self.updated.setToolTip(safe_tooltip(str()))
             self._block_tooltip_active = False
         if self.values and (self.demo or not self.blocked):
-            total = float(self.values.get('total_gb', 100))
-            avail = float(self.values.get('remaining_gb', 0))
+            total = self.values.get('total_gb')
+            avail = self.values.get('remaining_gb')
             self.update_allowance_labels(avail, total)
-            self.spent.setText((tr('Spotřebováno ') + str(number(max(0, total - avail))) + ' GB'))
-            # Divide first to avoid overflow for large finite allowances.
-            self.percent.setText((display_percent(100 * (avail / total)) + tr(' zbývá')))
-            credit = self.values.get('credit')
-            self.credit.setText(display_credit(credit))
-            self.expiry.setText(format_expiry(self.values.get('expiry', '—')))
+            # Derive usage only when both allowance values are known.
+            if total is not None and avail is not None and total > 0:
+                self.spent.setText(tr('Spotřebováno ') + str(number(max(0, total - avail))) + ' GB')
+                # Divide first to avoid overflow for large finite allowances.
+                self.percent.setText(display_percent(100 * (avail / total)) + tr(' zbývá'))
+            else:
+                self.spent.setText(tr('Spotřebováno ') + '\u2014 GB')
+                self.percent.setText('\u2014 %' + tr(' zbývá'))
+            self.update_credit_presentation(self.values)
+            # Prefer the exact API timestamp; older caches may contain only a date.
+            renewal = format_expiry(self.values.get('expiry', '\u2014'))
+            expiry_iso = self.values.get('expiry_iso')
+            if isinstance(expiry_iso, str) and 'T' in expiry_iso:
+                try:
+                    renewal = display_date(datetime.fromisoformat(expiry_iso), timestamp=True)
+                except ValueError:
+                    pass
+            self.expiry.setText(tr('Obnova: ') + renewal)
             self.update_bar()
             avg = self.daily_average()
             if avg is not None and not self.demo:
@@ -827,8 +1196,8 @@ class Widget(QWidget):
                 self.updated.setText(tr('Pozor: může jít o předchozí balíček'))
         else:
             self.update_allowance_labels()
-            self.credit.setText(display_credit(None))
-            self.expiry.setText('—')
+            self.update_credit_presentation()
+            self.expiry.setText(tr('Obnova: ') + '\u2014')
             self.spent.setText('')
             self.percent.setText('')
             self.update_bar()
@@ -840,6 +1209,9 @@ class Widget(QWidget):
             else:
                 self.updated.setText(tr('Nastavte e-mail a heslo') if not self.configured else tr('Zatím nemáme žádná data z O₂'))
             self.footer_info.setText((tr('⟳ Aktualizace každých ') + str(self.interval) + ' min'))
+        if not self.demo and not self.blocked and self._auth_protection_hold is not None:
+            self.footer_info.setText(tr('Autoaktualizace pozastaveny.'))
+            self.footer_info.setToolTip(safe_tooltip(tr(error_advice(self._auth_protection_hold))))
         self.update_status()
 
     def activate_session_block(self, reason, status):
@@ -849,6 +1221,8 @@ class Widget(QWidget):
         # Invalidate outstanding callbacks and cancel deferred refresh before blocking.
         self._invalidate_fetch_generation()
         self._refresh_pending = False
+        # A newly activated session barrier cancels a deferred edit.
+        self._credentials_edit_pending = False
         self.blocked = True
         self.configured = False
         self.timer.stop()
@@ -875,6 +1249,8 @@ class Widget(QWidget):
                 self.settings['session_block_reason'] = 'config_write_failed'
         diagnostic(LogEvent.SESSION_VALIDATION_FAILED)
         self.update_values()
+        if self._tray_hidden or self._tray_minimized:
+            self._show_from_tray()
         self.show_session_block_warning()
 
 
@@ -919,6 +1295,9 @@ class Widget(QWidget):
         'Schedule the effective interval only while automatic refresh is allowed.'
         if self._closing or self.demo or self.blocked or self.paused or not self.configured:
             return
+        if self._auth_protection_hold is not None:
+            self.timer.stop()
+            return
         minutes = effective_refresh_minutes(self.interval, self._transient_failures)
         self.timer.start(minutes * 60 * 1000)
 
@@ -927,9 +1306,16 @@ class Widget(QWidget):
         self._transient_failures = 0
 
 
-    def refresh(self):
+    def refresh(self, *, explicit=False):
         """Start a refresh only when the current session permits it."""
         if self._closing or self.demo or self.paused or self.fetcher is not None:
+            return
+        if (self._credentials_edit_pending
+                or self._credentials_edit_active):
+            return
+        # Only an explicit user action may attempt recovery from
+        # remote authentication protection. Never clear it here.
+        if self._auth_protection_hold is not None and explicit is not True:
             return
         # Validate the current account before creating a network worker.
         if not self.check_session_before_refresh():
@@ -974,7 +1360,17 @@ class Widget(QWidget):
         # Revalidate the account after the asynchronous network request.
         if not self.check_session_before_refresh():
             return
+        if message in (
+            ErrorKind.CAPTCHA_REQUIRED.value,
+            ErrorKind.REQUEST_BLOCKED.value,
+            ErrorKind.LOGIN_REJECTED.value,
+        ):
+            self._auth_protection_hold = message
+            self._refresh_pending = False
+            self.timer.stop()
         self.set_error(message)
+        if self._auth_protection_hold is not None:
+            return
         if isinstance(worker.transient_failure, TransientFailureKind):
             self._transient_failures = min(self._transient_failures + 1, 3)
             self._restart_refresh_timer()
@@ -1006,7 +1402,9 @@ class Widget(QWidget):
             diagnostic(LogEvent.CACHE_WRITE_FAILED)
             return
         diagnostic(LogEvent.REFRESH_SUCCESS)
-        if self._transient_failures:
+        protection_released = self._auth_protection_hold is not None
+        self._auth_protection_hold = None
+        if self._transient_failures or protection_released:
             self._reset_refresh_backoff()
             self._restart_refresh_timer()
         self.update_values()
@@ -1018,6 +1416,9 @@ class Widget(QWidget):
         self.fetching = False
         self.last_error = True
         self.error_label, category = classify_error(message)
+        if self._auth_protection_hold is not None:
+            self.footer_info.setText(tr('Autoaktualizace pozastaveny.'))
+            self.footer_info.setToolTip(safe_tooltip(tr(error_advice(self._auth_protection_hold))))
         self.update_status()
         # Keep cached values but explicitly mark them as potentially stale.
         if self.values:
@@ -1047,6 +1448,10 @@ class Widget(QWidget):
         self.fetcher = None
         worker.deleteLater()
         self.fetching = False
+        # Consume the pending edit only after releasing worker ownership.
+        # A credential edit takes priority over a deferred refresh.
+        credentials_pending = self._credentials_edit_pending
+        self._credentials_edit_pending = False
         pending = self._refresh_pending
         self._refresh_pending = False
         if self._closing:
@@ -1056,7 +1461,16 @@ class Widget(QWidget):
             return
         self.update_status()
         diagnostic(LogEvent.WORKER_FINISHED)
-        if pending and not self._closing and not self.demo and not self.blocked and self.configured and not self.paused:
+        if credentials_pending:
+            if self.blocked or self.demo:
+                return
+            # A successful credential change owns its replacement refresh.
+            # Otherwise preserve the previously deferred refresh policy.
+            if self.edit_credentials():
+                return
+        if (pending and not self._closing and not self.demo
+                and not self.blocked and self.configured and not self.paused
+                and self._auth_protection_hold is None):
             self.refresh()
 
     def toggle_pause(self):
@@ -1085,6 +1499,8 @@ class Widget(QWidget):
             diagnostic(LogEvent.REFRESH_RESUMED)
             self.update_status()
             if self._closing or self.demo or self.blocked or not self.configured or self.paused:
+                return
+            if self._auth_protection_hold is not None:
                 return
             if self.fetcher is not None:
                 # Resume after the previous worker releases its browser profile.
@@ -1207,28 +1623,15 @@ class Widget(QWidget):
         """Build and show the widget menu opened by the gear button."""
         # Keep menus independent of the widget theme and use the platform style.
         menu = QMenu(self)
-        menu.addAction(tr('Aktualizovat'), self.refresh)
+        menu.addAction(tr('Aktualizovat'), lambda: self.refresh(explicit=True))
         intervals = menu.addMenu(tr('Interval aktualizace'))
-        for minutes in (5, 10, 15, 30, 60):
+        for minutes in REFRESH_INTERVALS:
             action = intervals.addAction((str(minutes) + tr(' minut')))
             action.setCheckable(True)
             action.setChecked(minutes == self.interval)
             action.triggered.connect(lambda checked=False, m=minutes: self.set_interval(m))
         menu.addAction(tr('Pokračovat v načítání') if self.paused else tr('Zastavit načítání'), self.toggle_pause)
-        diagnostics = menu.addMenu(tr('Diagnostika'))
-        log_action = diagnostics.addAction(tr('Zapisovat diagnostické výpisy'))
-        log_action.setCheckable(True)
-        log_action.setChecked(bool(self.settings.get('diagnostics_enabled', False)))
-        log_action.triggered.connect(self.toggle_diagnostics)
-        diagnostics.addAction(tr('Otevřít diagnostický protokol'), self.open_log)
-        diagnostics.addAction(tr("Otev\u0159\u00edt havarijn\u00ed protokol"), self.open_crash_log)
-        diagnostics.addAction(tr("Vymazat protokoly\u2026"), self.clear_log_files)
-        if not self.demo:
-            if Path(sys.executable).stem.lower() == 'datamaniewidgetdebug':
-                diagnostics.addAction(tr('Přepnout do běžného režimu'), self.switch_to_normal)
-            else:
-                diagnostics.addAction(tr('Spustit diagnostickou konzoli'), self.switch_to_debug)
-
+        menu.addSeparator()
         themes = menu.addMenu(tr('Motiv'))
         light = themes.addAction(tr('Světlý'))
         dark = themes.addAction(tr('Tmavý'))
@@ -1254,28 +1657,83 @@ class Widget(QWidget):
             language_group.addAction(action)
             action.setChecked(code == self.language)
             action.triggered.connect(lambda checked=False, c=code: QTimer.singleShot(0, lambda: self.change_language(c)))
-        if sys.platform == 'win32' and not self.demo:
-            startup = menu.addAction(tr('Spouštět automaticky s Windows'))
+        menu.addSeparator()
+        # Account operations are unavailable in demo mode.
+        if not self.demo:
+            account_menu = menu.addMenu(tr('Účet a služba'))
+            account_menu.addAction(tr('Nastavit e-mail / heslo…'), self.edit_credentials)
+            account_menu.addAction(tr('Filtr telefonního čísla…'), self.edit_phone)
+            account_menu.addAction(tr('Znovu vyhledat Datamanii'), self.enable_autodetect)
+            account_menu.addSeparator()
+            account_menu.addAction(tr('Odhlásit se…'), self.logout)
+
+        # Group application-level preferences and maintenance.
+        settings_menu = menu.addMenu(tr('Nastavení aplikace'))
+        if not self.demo and startup_supported():
+            startup = settings_menu.addAction(tr('Spouštět automaticky po přihlášení'))
             startup.setCheckable(True)
             try:
-                startup.setChecked(windows_startup_enabled())
-            except OSError:
+                startup.setChecked(startup_enabled())
+            except (OSError, RuntimeError):
                 startup.setEnabled(False)
+                startup.setToolTip(
+                    safe_tooltip(tr('Stav automatického spouštění nelze ověřit.'))
+                )
             startup.triggered.connect(self.toggle_startup)
-        # Hide account actions in demo mode; method-level guards also prevent
-        # accidental invocation through future shortcuts or other entry points.
         if not self.demo:
-            menu.addAction(tr('Znovu vyhledat Datamanii'), self.enable_autodetect)
-            menu.addSeparator()
-            menu.addAction(tr('Filtr telefonního čísla…'), self.edit_phone)
-            menu.addAction(tr('Nastavit e-mail / heslo…'), self.edit_credentials)
-            menu.addAction(tr('Odhlásit se…'), self.logout)
-            menu.addAction(tr('Spustit test s viditelným Edge'), self.refresh_visible)
-        menu.addAction(tr('Otevřít složku nastavení'), lambda: self.open_settings())
+            settings_menu.addAction(
+                tr('Průvodce nastavením…'),
+                lambda checked=False: self.first_run_guide(initial=False)
+            )
+        settings_menu.addAction(tr('Otevřít složku nastavení'), lambda: self.open_settings())
+
+        # Keep diagnostic actions together.
+        diagnostics = menu.addMenu(tr('Diagnostika'))
+        log_action = diagnostics.addAction(tr('Zapisovat diagnostické výpisy'))
+        log_action.setCheckable(True)
+        log_action.setChecked(bool(self.settings.get('diagnostics_enabled', False)))
+        log_action.triggered.connect(self.toggle_diagnostics)
+        diagnostics.addAction(tr('Otevřít diagnostický protokol…'), self.open_log)
+        diagnostics.addAction(tr("Otev\u0159\u00edt havarijn\u00ed protokol\u2026"), self.open_crash_log)
+        diagnostics.addAction(tr("Vymazat protokoly\u2026"), self.clear_log_files)
+        if not self.demo and sys.platform == 'win32':
+            if Path(sys.executable).stem.lower() == 'datamaniewidgetdebug':
+                diagnostics.addAction(tr('Přepnout do běžného režimu'), self.switch_to_normal)
+            else:
+                diagnostics.addAction(tr('Spustit diagnostickou konzoli'), self.switch_to_debug)
+        if not self.demo:
+            diagnostics.addSeparator()
+            diagnostics.addAction(tr('Spustit test s viditelným prohlížečem'), self.refresh_visible)
         menu.addSeparator()
+        menu.addAction(tr('Nápověda'), self.open_help)
         menu.addAction(tr('O aplikaci'), self.show_about)
         menu.addAction(tr('Ukončit'), self.close)
         menu.exec(self.mapToGlobal(QPoint(self.width() - 45, self.height() - 48)))
+
+    def open_help(self):
+        """Open the bundled offline guide in the system browser."""
+        if self._closing:
+            return
+
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        # Select only bundled language assets. Both packaging systems
+        # preserve the help directory relative to this module.
+        filename = 'en.html' if self.language == 'en' else 'cs.html'
+        path = Path(__file__).resolve().parent / 'help' / filename
+        try:
+            opened = path.is_file() and QDesktopServices.openUrl(
+                QUrl.fromLocalFile(str(path))
+            )
+        except (OSError, RuntimeError):
+            opened = False
+
+        if not opened:
+            show_warning(
+                self, tr('Nápověda'),
+                tr('Nápovědu nelze otevřít.')
+            )
 
     def show_about(self):
         """Display localized version and independent-project information."""
@@ -1285,7 +1743,7 @@ class Widget(QWidget):
         box.setIcon(QMessageBox.Information)
         box.setWindowTitle(tr('O aplikaci'))
         box.setText(
-                         APP_NAME + ' 1.1.1\n\n' +
+                         APP_NAME + ' 1.2.0\n\n' +
                          tr('Autor') + ': Tomáš Vafek (serafin88)\n' +
                          tr('Licence') + ': MIT\n' +
                          tr('Projekt') + ': https://github.com/serafin88/datamanie-widget\n\n' +
@@ -1301,6 +1759,9 @@ class Widget(QWidget):
     def open_license_directory(self):
         """Open distributed notices and source documentation, never account data."""
         path = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+        # Native packages keep distributed notices in the system documentation directory.
+        if sys.platform == "linux" and path == Path("/usr/lib/datamanie-widget"):
+            path = Path("/usr/share/doc/datamanie-widget")
         try:
             if sys.platform == "win32":
                 os.startfile(path)
@@ -1317,22 +1778,26 @@ class Widget(QWidget):
             return
         self.language = code
         set_language(code)
+        self._translate_tray()
         self.settings['language'] = code
         self.persist_preferences()
         self.set_scale(self.scale, force=True)
 
     def toggle_startup(self, enabled):
-        """Change Windows autostart and report failures."""
+        """Change platform autostart and report failures."""
         if self.demo:
             return
         try:
-            set_windows_startup(enabled)
+            set_startup(enabled)
         except (OSError, RuntimeError):
             show_warning(self, tr('Automatické spouštění'), tr('Nastavení automatického spouštění se nezdařilo.'))
 
     def set_interval(self, minutes):
         """Change and persist the automatic refresh interval."""
         if self._closing:
+            return
+        # Reject unsupported values even outside the menu callback.
+        if type(minutes) is not int or minutes not in REFRESH_INTERVALS:
             return
         self.interval = minutes
         self.settings['refresh_minutes'] = minutes
@@ -1541,24 +2006,135 @@ class Widget(QWidget):
         diagnostic(LogEvent.PHONE_FILTER_CHANGED)
         self.refresh()
 
-    def first_run_guide(self):
-        """Explain initial setup without starting an unauthenticated worker."""
-        if self.demo:
+    def first_run_guide(self, *, initial=True):
+        """Explain setup and service access risks before authentication."""
+        if self.demo or self._closing:
             return
-        self.settings['welcome_seen'] = True
-        self.persist_preferences()
-        answer = show_question(self, tr('První spuštění'),
-            tr('Widget je určen pro předplacenou Datamanii 100 GB.\nPro načítání údajů nastavte e-mail a heslo účtu Moje O₂. Heslo se ukládá do systémového úložiště přihlašovacích údajů.\n\nNastavit přihlašovací údaje nyní?'), QMessageBox.Yes | QMessageBox.No)
-        if answer == QMessageBox.Yes:
+
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QStyle
+        from PySide6.QtGui import QPalette
+
+        # Only automatic first-run presentation records welcome_seen.
+        # Manual reentry does not reset preferences or account state.
+        if initial:
+            self.settings['welcome_seen'] = True
+            self.persist_preferences()
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(
+            tr('První spuštění') if initial else tr('Průvodce nastavením…')
+        )
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(16)
+
+        # DEP-01: establish PlainText immediately after construction,
+        # before assigning translated text or other label properties.
+        def plain_label(text, parent):
+            label = QLabel()
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setParent(parent)
+            label.setText(text)
+            label.setWordWrap(True)
+            return label
+
+        layout.addWidget(plain_label(tr('Widget je určen pro předplacenou Datamanii 100 GB.\nPro načítání údajů nastavte e-mail a heslo účtu Moje O₂. Heslo se ukládá do systémového úložiště přihlašovacích údajů.'), dialog))
+
+        warning = QFrame(dialog)
+        warning.setObjectName('firstRunNotice')
+        dark = dialog.palette().color(QPalette.ColorRole.Window).lightness() < 128
+        accent = '#E9B64E' if dark else '#855300'
+        warning.setStyleSheet(
+            'QFrame#firstRunNotice { border: 1px solid '
+            + accent + '; border-radius: 6px; }'
+        )
+
+        warning_layout = QVBoxLayout(warning)
+        warning_layout.setContentsMargins(12, 12, 12, 12)
+        warning_layout.setSpacing(8)
+
+        header = QHBoxLayout()
+        # Keep the same PlainText construction invariant for icon labels.
+        icon = QLabel()
+        icon.setTextFormat(Qt.TextFormat.PlainText)
+        icon.setParent(warning)
+        icon.setPixmap(dialog.style().standardIcon(
+            QStyle.StandardPixmap.SP_MessageBoxWarning
+        ).pixmap(24, 24))
+        header.addWidget(icon)
+
+        title = plain_label(tr('Důležité upozornění'), warning)
+        font = title.font()
+        font.setBold(True)
+        title.setFont(font)
+        palette = title.palette()
+        from PySide6.QtGui import QColor
+        palette.setColor(QPalette.ColorRole.WindowText, QColor(accent))
+        title.setPalette(palette)
+        header.addWidget(title, 1)
+        warning_layout.addLayout(header)
+
+        warning_layout.addWidget(plain_label(tr('Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.'), warning))
+        layout.addWidget(warning)
+        layout.addWidget(plain_label(tr('Nastavit přihlašovací údaje nyní?'), dialog))
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Yes |
+            QDialogButtonBox.StandardButton.No, parent=dialog
+        )
+        yes = buttons.button(QDialogButtonBox.StandardButton.Yes)
+        no = buttons.button(QDialogButtonBox.StandardButton.No)
+        yes.setText(tr('Ano'))
+        no.setText(tr('Ne'))
+        # Require affirmative acceptance before entering credential setup.
+        # Ordinary keyboard dismissal must not default to Yes.
+        yes.setAutoDefault(False)
+        no.setDefault(True)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        no.setFocus()
+
+        screen = dialog.screen()
+        width = min(520, max(240, screen.availableGeometry().width() - 48))
+        dialog.resize(width, dialog.heightForWidth(width))
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
             self.edit_credentials()
 
     def edit_credentials(self):
         """Edit credentials using the guarded session-reset workflow."""
         if self._closing or self.demo:
             return
-        if self.fetcher is not None:
-            show_information(self, tr('Přihlášení'), tr('Probíhá načítání. Zkuste změnu po dokončení.'))
+        if self._credentials_edit_active or self._credentials_edit_pending:
             return
+        # Request cooperative interruption without releasing ownership.
+        # Only fetch_finished may release the worker and resume the edit.
+        if self.fetcher is not None:
+            self._credentials_edit_pending = True
+            if self.fetcher.isRunning():
+                self.fetcher.requestInterruption()
+            return
+        # Keep refresh authorization closed throughout the modal dialog,
+        # including nested warning dialogs and their event loops.
+        self._credentials_edit_active = True
+        try:
+            changed = self._edit_credentials_dialog()
+        finally:
+            self._credentials_edit_active = False
+        # Release the modal guard before authorizing the replacement refresh.
+        # Cancellation must not trigger a credential-change refresh.
+        if changed and not self._closing:
+            self._restart_refresh_timer()
+            diagnostic(LogEvent.CREDENTIALS_CHANGED)
+            self.refresh(explicit=True)
+        return bool(changed)
+
+    def _edit_credentials_dialog(self):
+        """Run the existing credential reset with exclusive refresh access."""
+        # Capture the generation to reject a stale dialog after a
+        # session barrier or shutdown invalidates the current state.
+        generation = self._fetch_generation
         previous = get_credentials()
         dialog = QDialog(self)
         dialog.setWindowTitle(tr('Přihlašovací údaje Moje O₂'))
@@ -1573,15 +2149,29 @@ class Widget(QWidget):
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         localize_buttons(buttons)
         form.addRow(buttons)
-        buttons.accepted.connect(dialog.accept)
+        # Validate before accepting so invalid input does not close
+        # the dialog or discard the values already entered.
+        def validate_and_accept():
+            if self._closing or generation != self._fetch_generation:
+                dialog.reject()
+                return
+            if not email_input.text().strip() or not password_input.text():
+                show_warning(dialog, tr('Přihlášení'), tr('Vyplňte e-mail i heslo.'))
+                return
+            dialog.accept()
+
+        buttons.accepted.connect(validate_and_accept)
         buttons.rejected.connect(dialog.reject)
         if dialog.exec() != QDialog.Accepted:
-            return
-        if self._closing:
-            return
+            return False
+        # Recheck authorization after returning from the modal event loop.
+        if self._closing or generation != self._fetch_generation:
+            return False
         if self.fetcher is not None:
             show_information(self, tr('Nastavení'), tr('Probíhá načítání. Zkuste znovu po dokončení.'))
             return
+        # Retain defensive validation for acceptance paths that might
+        # not pass through the Save button callback.
         email = email_input.text().strip()
         secret = password_input.text()
         if not email or not secret:
@@ -1595,11 +2185,7 @@ class Widget(QWidget):
             diagnostic(LogEvent.CREDENTIALS_RESET_FAILED)
             show_critical(self, tr('Přihlášení'), tr('Změna se nezdařila. Načítání je blokováno. Zkuste nastavení nebo odhlášení znovu.'))
             return
-        if self._closing:
-            return
-        self._restart_refresh_timer()
-        diagnostic(LogEvent.CREDENTIALS_CHANGED)
-        self.refresh()
+        return True
 
     def refresh_visible(self):
         """Request a refresh with a visible browser for troubleshooting."""
@@ -1607,9 +2193,12 @@ class Widget(QWidget):
             return
         if self.fetcher is not None:
             return
+        previous_show_browser = self.show_browser
         self.show_browser = True
-        self.refresh()
-        self.show_browser = False
+        try:
+            self.refresh(explicit=True)
+        finally:
+            self.show_browser = previous_show_browser
 
     def open_settings(self):
         """Open the platform configuration directory."""
@@ -1627,8 +2216,14 @@ class Widget(QWidget):
         'Stop refresh activity and defer application exit until the owned worker is released.'
         if not self._closing:
             self._closing = True
+            # Remove the tray entry while the existing shutdown path runs.
+            tray = getattr(self, '_tray', None)
+            if tray is not None:
+                tray.hide()
             self._invalidate_fetch_generation()
             self._refresh_pending = False
+            # Shutdown must not reopen a pending credential dialog.
+            self._credentials_edit_pending = False
             self.timer.stop()
             self.age_timer.stop()
             self._dpi_timer.stop()
@@ -1656,6 +2251,42 @@ def startup_command() -> str:
     if not target.is_file() or target.stem.lower() != 'datamaniewidget':
         raise RuntimeError('Normal widget executable unavailable')
     return '"' + str(target) + '"'
+
+
+def startup_supported():
+    """Report whether a startup backend is available."""
+    if sys.platform == 'win32':
+        return True
+
+    if sys.platform == 'linux':
+        # Flatpak startup requires a separate portal backend.
+        return not Path('/.flatpak-info').exists()
+
+    return False
+
+
+def startup_enabled():
+    """Query the startup backend for the active platform."""
+    if sys.platform == 'win32':
+        return windows_startup_enabled()
+
+    if sys.platform == 'linux' and startup_supported():
+        from startup_linux import linux_startup_enabled
+        return linux_startup_enabled()
+
+    raise RuntimeError("Automatic startup is unavailable")
+
+
+def set_startup(enabled):
+    """Change startup registration using the active platform backend."""
+    if sys.platform == 'win32':
+        return set_windows_startup(enabled)
+
+    if sys.platform == 'linux' and startup_supported():
+        from startup_linux import set_linux_startup
+        return set_linux_startup(enabled)
+
+    raise RuntimeError("Automatic startup is unavailable")
 
 
 def windows_startup_enabled():
@@ -1690,7 +2321,8 @@ def acquire_single_instance(demo=False):
     """Return a release callback, or None if the instance scope is busy.
 
     Windows uses separate session-local mutex names for demo and live mode.
-    Linux locks a file under the active configuration root.
+    Linux live instances hold runtime and legacy profile locks.
+    Linux demo instances retain an isolated temporary profile lock.
     """
     if sys.platform == 'win32':
         import ctypes
@@ -1714,17 +2346,12 @@ def acquire_single_instance(demo=False):
             return None
         return lambda: close_handle(handle)
 
-    # Keep an advisory flock until the release callback closes the descriptor.
-    import fcntl
-    lock_path = ROOT / 'instance.lock'
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(fd)
-        return None
-    return lambda: os.close(fd)
+    if sys.platform == 'linux':
+        from instance_linux import acquire_linux_instance
+
+        return acquire_linux_instance(ROOT, demo=demo)
+
+    raise RuntimeError("Unsupported instance lock platform")
 
 
 def _report_uncaught(exc_type, exc, tb):
@@ -1782,33 +2409,90 @@ def initial_language():
     return 'cs'
 
 
+def _report_linux_uninstall_credential_failure(stage):
+    """Emit a fixed credential cleanup diagnostic without sensitive data."""
+    messages = {
+        "deletion": "Credential deletion failed.",
+        "verification": "Credential absence could not be confirmed.",
+    }
+    message = messages.get(stage)
+    if message is None:
+        return
+    try:
+        print(
+            "Datamanie Widget uninstall: " + message,
+            file=sys.stderr,
+            flush=True,
+        )
+    except Exception:
+        # Reporting must not change the cleanup failure result.
+        pass
+
+
 def uninstall_cleanup(keep_preferences=False):
     'Remove account data while retaining the reset barrier until cleanup succeeds.'
-    if sys.platform != 'win32':
+    if sys.platform not in ('win32', 'linux'):
         return 1
-    release = acquire_single_instance()
+    if sys.platform == 'linux':
+        if not startup_supported():
+            return 1
+        if os.getuid() == 0 or os.geteuid() != os.getuid():
+            return 1
+    try:
+        release = acquire_single_instance()
+    except (OSError, RuntimeError):
+        return 1
     if release is None:
         return 2
     try:
         saved = validate_settings(*read_json_object(CONFIG), initial_language())
-        preferences = {k: saved[k] for k in ('language', 'theme', 'widget_scale', 'refresh_minutes')}
+        # Preserve only explicitly allowed general preferences, never
+        # account-specific configuration or session state.
+        preferences = {k: saved[k] for k in ('language', 'theme', 'widget_scale', 'refresh_minutes', 'hide_widget')}
         # Persist the barrier before modifying credentials or account artifacts.
         saved.update(session_reset_pending=True, session_block_reason='reset_pending')
         write_json(CONFIG, saved)
-        set_windows_startup(False)
-        clear_credentials()
+        if sys.platform == 'win32':
+            set_windows_startup(False)
+        else:
+            set_startup(False)
+        try:
+            clear_credentials()
+        except Exception:
+            if sys.platform == 'linux':
+                _report_linux_uninstall_credential_failure("deletion")
+            return 1
+        # A successful deletion call alone is insufficient. Require
+        # confirmed absence of both stored credential entries.
         if credential_state() != 'missing':
+            if sys.platform == 'linux':
+                _report_linux_uninstall_credential_failure("verification")
             return 1
         # Keep settings.json intact while removing every other directory entry.
         for entry in ROOT.iterdir():
+            if sys.platform == 'linux' and entry == ROOT / 'instance.lock':
+                continue
             if entry == CONFIG:
                 continue
             if entry.is_symlink() or entry.is_junction() or not entry.is_dir():
                 entry.unlink() if not entry.is_junction() else entry.rmdir()
             else:
                 shutil.rmtree(entry)
-        if account_artifacts_present() or any(entry != CONFIG for entry in ROOT.iterdir()):
+        # Verify the remaining profile inventory before clearing the
+        # reset barrier. A deletion routine returning successfully
+        # does not by itself establish that all artifacts are gone.
+        allowed = {CONFIG}
+        if sys.platform == 'linux':
+            allowed.add(ROOT / 'instance.lock')
+        if account_artifacts_present() or any(entry not in allowed for entry in ROOT.iterdir()):
             return 1
+        if sys.platform == 'linux':
+            # Retain legacy exclusion until sensitive cleanup is complete.
+            # The external runtime lock remains held until final release.
+            # Historical versions using only the legacy lock are no
+            # longer excluded after unlinking it. Current live versions
+            # remain excluded by the external runtime lock.
+            (ROOT / 'instance.lock').unlink()
         # Only a fully cleaned account may lose its persistent reset barrier.
         if keep_preferences:
             write_json(CONFIG, preferences)
@@ -1823,19 +2507,36 @@ def uninstall_cleanup(keep_preferences=False):
 
 def main():
     """Handle command-line options and start the single-instance GUI."""
+    global ROOT, CONFIG, CACHE
     sys.excepthook = _report_uncaught
-    parser = argparse.ArgumentParser()
+    # Require exact option names. In particular, --uninstall must
+    # never abbreviate the internal --uninstall-cleanup action.
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--demo', action='store_true', help='Show sample data, no network')
-    parser.add_argument('--visible-browser', action='store_true', help='Show Edge for debugging login')
-    parser.add_argument('--install-startup', action='store_true', help='Start automatically when signing in to Windows')
-    parser.add_argument('--remove-startup', action='store_true', help='Disable Windows auto-start')
+    parser.add_argument('--visible-browser', action='store_true', help='Show browser for debugging login')
+    parser.add_argument('--install-startup', action='store_true', help='Start automatically at login')
+    parser.add_argument('--remove-startup', action='store_true', help='Disable automatic startup at login')
     parser.add_argument('--handoff-from', type=int, metavar='PID', help=argparse.SUPPRESS)
     parser.add_argument('--uninstall-cleanup', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--keep-preferences', action='store_true', help=argparse.SUPPRESS)
+    if sys.platform == 'linux':
+        parser.add_argument('--uninstall', action='store_true', help='Uninstall the native Linux package')
     args = parser.parse_args()
     # Reject incompatible actions before any account, registry or handoff side effect.
     if args.demo and (args.visible_browser or args.install_startup or args.remove_startup or args.uninstall_cleanup or args.keep_preferences or args.handoff_from is not None):
         parser.error("--demo cannot be combined with account, startup or handoff actions")
+    # Native package removal is a standalone user action.
+    if getattr(args, 'uninstall', False):
+        if (args.demo or args.visible_browser or args.install_startup or args.remove_startup
+                or args.uninstall_cleanup or args.keep_preferences or args.handoff_from is not None):
+            parser.error('--uninstall cannot be combined with other actions')
+        if os.getuid() == 0 or os.geteuid() != os.getuid():
+            return 1
+        from uninstall_linux import run_uninstall
+        # Resolve the dialog language before cleanup can remove or
+        # replace the saved configuration.
+        language = validate_settings(*read_json_object(CONFIG), initial_language())['language']
+        return run_uninstall(uninstall_cleanup, language)
     if args.uninstall_cleanup:
         return uninstall_cleanup(args.keep_preferences)
     if args.handoff_from is not None:
@@ -1844,17 +2545,17 @@ def main():
     if Path(sys.executable).stem.lower() == 'datamaniewidgetdebug':
         os.environ.setdefault('DATAMANIE_CONSOLE', '1')
         os.environ.setdefault('DATAMANIE_DEBUG', '1')
+    # Startup registration uses the same platform backend as the GUI.
     if args.install_startup:
-        set_windows_startup(True)
+        set_startup(True)
         return 0
     if args.remove_startup:
-        set_windows_startup(False)
+        set_startup(False)
         return 0
     # Demo preferences, cache and diagnostics must never use the real account directory.
     # Scope the temporary paths to the complete GUI lifetime and restore them on exit.
     if args.demo:
         import tempfile
-        global ROOT, CONFIG, CACHE
         with tempfile.TemporaryDirectory(prefix="datamanie-demo-") as directory:
             previous_paths = ROOT, CONFIG, CACHE
             ROOT = Path(directory)
@@ -1870,29 +2571,100 @@ def main():
     return run_gui(args)
 
 
+def _report_linux_instance_failure():
+    """Report a startup lock failure without accessing the account profile."""
+    # The profile may have failed ownership or permission validation.
+    # Do not read its settings or write diagnostic files into it.
+    message = (
+        "Datamanie Widget nelze spustit. "
+        "Zkontrolujte oprávnění profilového adresáře "
+        "a dostupnost adresáře XDG_RUNTIME_DIR."
+        "\n\n"
+        "Datamanie Widget could not start. "
+        "Check profile directory permissions "
+        "and XDG_RUNTIME_DIR availability."
+    )
+
+    # Emit only a fixed diagnostic, never exception contents.
+    try:
+        print(
+            "Datamanie Widget: instance lock initialization failed.",
+            file=sys.stderr,
+            flush=True,
+        )
+    except Exception:
+        pass
+
+    # Do not initialize a graphical application under an unsafe UID.
+    if os.getuid() == 0 or os.geteuid() != os.getuid():
+        return
+
+    # A missing graphical session must retain the console diagnostic.
+    if not (
+        os.environ.get("DISPLAY")
+        or os.environ.get("WAYLAND_DISPLAY")
+    ):
+        return
+
+    try:
+        qt = QApplication.instance()
+        if qt is None:
+            qt = QApplication([])
+
+        QMessageBox.warning(None, APP_NAME, message)
+    except Exception:
+        # Never route a reporting failure into profile-based logging.
+        pass
+
+
 def run_gui(args):
     """Run the GUI using the selected configuration and instance scope."""
-    release_instance = acquire_single_instance(args.demo)
+    try:
+        release_instance = acquire_single_instance(args.demo)
+    except (OSError, RuntimeError, KeyError):
+        if sys.platform != 'linux':
+            raise
+        _report_linux_instance_failure()
+        return 1
+
     if release_instance is None:
         if args.handoff_from is not None:
             print('Diagnostics: mutex is still held by another widget.', flush=True)
             return 2
         # Already running: leave the existing widget untouched.
         return 0
+    tracker = None
     try:
         app = QApplication(sys.argv)
         app.setApplicationName(APP_NAME)
         # Qt.Tool windows plus closing settings dialogs can otherwise quit the process.
         app.setQuitOnLastWindowClosed(False)
         widget = Widget(args.demo, args.visible_browser)
-        widget.show()
+        # Native foreground tracking is optional and Windows-only.
+        # Keep ownership within the GUI event-loop lifetime.
+        if (
+            sys.platform == 'win32'
+            and QApplication.platformName() == 'windows'
+            and widget._tray is not None
+        ):
+            from tray_windows import create_tracker
+            tracker = create_tracker(int(widget.winId()))
+            widget._windows_tray_tracker = tracker
+
+        widget._restore_tray_visibility()
         if not args.demo and widget.blocked:
             QTimer.singleShot(0, widget.show_session_block_warning)
         if not args.demo and not widget.configured and not widget.blocked and not widget.settings.get('welcome_seen', False):
             QTimer.singleShot(0, widget.first_run_guide)
         return app.exec()
     finally:
-        release_instance()
+        try:
+            # Remove the hook on its owner thread before releasing
+            # the single-instance scope, including exceptional exits.
+            if tracker is not None:
+                tracker.close()
+        finally:
+            release_instance()
 
 if __name__ == '__main__':
     raise SystemExit(main())

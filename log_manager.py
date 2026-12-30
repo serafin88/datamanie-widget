@@ -36,7 +36,7 @@ class LogEvent(Enum):
 
 
 _SCALES = (50, 75, 100, 125, 150, 175, 200)
-_CATEGORIES = frozenset(("login_origin_blocked", "phone_not_found", "product_not_found", "missing_credentials", "login_unconfirmed", "login_rejected", "session_expired", "access_denied", "network_offline", "server_unavailable", "timeout", "invalid_data", "browser_error", "other"))
+_CATEGORIES = frozenset(("login_origin_blocked", "phone_not_found", "product_not_found", "missing_credentials", "login_unconfirmed", "login_rejected", "captcha_required", "request_blocked", "session_expired", "access_denied", "network_offline", "server_unavailable", "timeout", "invalid_data", "browser_error", "other"))
 _SHAPE_KEYS = ("dashboardProducts", "consumptionInfo", "coreProductConsumptionInfo", "consumptionBalances", "balances", "availableAmount", "billingInfo")
 _FIELDS = {LogEvent.DPI_TRANSITION: {"old", "new"}, LogEvent.DPI_START: {"scale"}, LogEvent.DPI_END: {"scale"}, LogEvent.ERROR: {"category"}, LogEvent.CRASH: {"category"}, LogEvent.SWITCH_VARIANT: {"variant"}, LogEvent.WEB_RESPONSE: {"shape"}, LogEvent.DIRECT_RESPONSE: {"shape"}, LogEvent.RETRY: {"attempt", "status"}}
 

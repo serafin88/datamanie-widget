@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Datamanie Widget
+Comment=Display O2 Datamanie account information
+Comment[cs]=Zobrazení informací o účtu O2 Datamanie
+Exec=/usr/bin/datamanie-widget
+TryExec=/usr/bin/datamanie-widget
+Icon=datamanie-widget
+Terminal=false
+Categories=Utility;
+StartupNotify=false

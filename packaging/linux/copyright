@@ -1,0 +1,82 @@
+Datamanie Widget - native Linux distribution
+
+Project source:
+https://github.com/serafin88/datamanie-widget
+
+Original project code and packaging:
+MIT License
+
+Copyright (c) 2026 Tomáš Vafek (serafin88)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Redistributed third-party software
+=================================
+
+Playwright for Python 1.66.1 and playwright-core 1.66.1.
+
+Upstream sources:
+https://github.com/microsoft/playwright-python
+https://github.com/microsoft/playwright
+
+Upstream package license declaration: Apache-2.0.
+
+On Debian-based systems, the complete text of the Apache License,
+Version 2.0, can be found in
+/usr/share/common-licenses/Apache-2.0.
+
+The original upstream license and attribution files are retained
+without modification.
+
+The upstream license declaration does not supersede individual
+copyright, license and attribution notices for embedded components.
+
+The bundled Node.js executable has been removed from the reference
+wheel and the package RECORD has been regenerated.
+
+The original upstream notices are preserved in the private runtime
+and copied into the package documentation directory.
+
+Documentation directory:
+ /usr/share/doc/datamanie-widget/
+
+Upstream license and attribution copies:
+ licenses/playwright-1.66.1.dist-info/licenses/LICENSE
+ licenses/playwright/driver/LICENSE
+ licenses/playwright/driver/package/LICENSE
+ licenses/playwright/driver/package/NOTICE
+ licenses/playwright/driver/package/ThirdPartyNotices.txt
+ licenses/playwright/driver/package/lib/serverRegistry.js.LICENSE
+ licenses/playwright/driver/package/lib/utilsBundle.js.LICENSE
+ licenses/playwright/driver/package/lib/webp_codec.LICENSE
+
+
+Additional distribution information:
+ THIRD_PARTY_NOTICES_LINUX.md
+ PROVENANCE.json
+ PAYLOAD.sha256
+
+System-provided dependencies are not redistributed in this package.
+Their respective distributors provide their copyright and license
+documentation.
+
+This copyright document identifies the distributed license materials.
+It is not a certification of exhaustive embedded attribution or
+complete legal compliance.

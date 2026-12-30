@@ -1,16 +1,26 @@
 # Datamanie Widget
 
+> [!CAUTION]
+> **Datamanie Widget is an unofficial application using the My O₂ web interface. Excessive requests or repeated failed login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.**
+
 [Česká verze](README.cs.md)
 
-Unofficial Windows desktop widget for Czech O2 Datamanie 100 GB / 30 days. Email/password login has been tested with one account only. The project is independent of O2 and is not supported or endorsed by O2.
+Unofficial desktop widget for Czech O2 Datamanie 100 GB / 30 days. Email/password login has been tested with one account only. The project is independent of O2 and is not supported or endorsed by O2.
 
 ![Light](docs/images/en/widget-light.png) ![Dark](docs/images/en/widget-dark.png)
 
 ## Download and installation
 
-**Current release: [v1.1.1](https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.1) - security and stability update.**
+Use the [official releases](https://github.com/serafin88/datamanie-widget/releases)
+for version 1.2.0. Before installing, compare the SHA-256 digest with the published
+checksum for the same version and platform.
 
-Download the Windows installer and verify its SHA-256 checksum against the release's `SHA256SUMS.txt`.
+- **Linux Mint 27 amd64** — for Cinnamon or Xfce on X11, download `datamanie-widget_1.2.0_amd64.deb`.
+  From the download directory run `sudo apt install ./datamanie-widget_1.2.0_amd64.deb`.
+  See [requirements and installation](docs/en/USER_GUIDE.md#linux).
+- **Windows x64** — run `DatamanieWidget-Setup-1.2.0.exe`.
+
+### Windows
 
 Requires:
 
@@ -25,6 +35,57 @@ WebView2, Edge Beta, Dev and Canary are not substitutes. If Edge is missing, int
 The installer checks for the browser executable, not its health or ability to launch successfully.
 
 Enter your O2 credentials from the widget's settings menu.
+
+## Version 1.2.0
+
+The maintainer selected 1.2.0 for release. See [publication status](docs/ROADMAP.md#release-strategy).
+
+The approved target platforms are:
+
+| Platform | Architecture | Desktop environment |
+|---|---|---|
+| Windows 10 | x64 | Native Windows desktop |
+| Windows 11 | x64 | Native Windows desktop |
+| Linux Mint 27 | amd64 | Cinnamon X11 |
+| Linux Mint 27 | amd64 | Xfce X11 |
+
+Development improvements include:
+
+- Notification-area integration.
+- Improved automatic startup and uninstallation.
+- Improved network failure classification and refresh behavior.
+- Improved account validity and credit presentation.
+- Improved authentication and credential lifecycle handling.
+- Native Linux DEB packaging.
+
+The Windows installer and Linux DEB passed the applicable [technical checks](docs/BLOCK_C_ACCEPTANCE.md)
+across the four supported environments. The independent security and
+project transferability audit ended incomplete.
+
+### Linux requirements
+
+- Python 3.14 or later.
+- System PySide6 / Qt Widgets 6.10.2 or later.
+- Python keyring 25 or later, below 27.
+- greenlet 3.1.1 or later, below 4.
+- Node.js 20 or later.
+- System Chromium 159 or later.
+- Available and unlocked system Secret Service credential storage.
+
+GNOME Keyring is recommended. Automatic desktop login or fingerprint
+authentication may leave the credential store locked.
+
+The Chromium sandbox is mandatory. The application does not provide
+an unsandboxed browser or plaintext credential storage fallback.
+
+Other Linux distributions, Wayland, Chromium Snap and RPM packaging
+are outside the approved support scope.
+
+Dependency minimums do not guarantee compatibility with every newer
+dependency version.
+
+See the [Linux system requirements](packaging/linux/SYSTEM_REQUIREMENTS.md)
+for detailed installation, desktop integration and removal requirements.
 
 ## Security and stability improvements in v1.1.1
 
@@ -67,8 +128,7 @@ Download only from the official project release channel. Do not disable Windows 
 
 - Email/password login has been tested with one O2 account.
 - The O2 web interface may change.
-- Linux is not a supported release platform.
-- Bit-for-bit build reproducibility has not been established.
+- Two DEB builds were byte-identical in the same environment. Windows and cross-environment reproducibility remain unverified.
 - Additional accepted audit limitations are recorded in the project documentation.
 
 See [known issues](docs/KNOWN_ISSUES.md) and the [audit documentation](docs/AUDIT.md).
@@ -78,6 +138,10 @@ See [known issues](docs/KNOWN_ISSUES.md) and the [audit documentation](docs/AUDI
 - [User guide](docs/en/USER_GUIDE.md)
 - [Build instructions](docs/BUILD.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Linux system requirements](packaging/linux/SYSTEM_REQUIREMENTS.md)
+- [Linux distribution policy](packaging/linux/DISTRIBUTION_POLICY.md)
+- [Linux payload verification](packaging/linux/PAYLOAD_VERIFICATION.md)
+- [Linux third-party notices](packaging/linux/THIRD_PARTY_NOTICES_LINUX.md)
 - [Security and vulnerability reporting](SECURITY.md)
 - [Audit documentation](docs/AUDIT.md)
 - [Test report](docs/TEST_REPORT.md)

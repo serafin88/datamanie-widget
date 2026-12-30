@@ -116,6 +116,141 @@ def require_login_origin(page):
         raise OperationError(ErrorKind.LOGIN_ORIGIN_BLOCKED, 'Nepovolená přihlašovací doména')
 
 
+def detect_auth_protection(page, budget: RequestBudget) -> Optional[ErrorKind]:
+    """Recognize observed remote protection pages without solving challenges.
+
+    Inspect only known visible text on approved O2 origins.
+    Never collect page contents, challenge answers or support identifiers.
+    Preserve cancellation and deadline failures.
+    """
+    budget.checkpoint()
+    if page.is_closed():
+        return None
+
+    origin = page.url
+    if not any(is_trusted_origin(origin, host) for host in (
+        'login-a-moje.o2.cz',
+        'pwsc-a-moje.o2.cz',
+    )):
+        return None
+
+    # Prefer an explicit access rejection over a verification challenge.
+    markers = (
+        (ErrorKind.REQUEST_BLOCKED,
+         'Request Rejected', True),
+        (ErrorKind.REQUEST_BLOCKED,
+         'The requested URL was rejected', False),
+        (ErrorKind.CAPTCHA_REQUIRED,
+         'This question is for testing whether you are a human visitor',
+         False),
+    )
+
+    for kind, text, exact in markers:
+        budget.checkpoint()
+        try:
+            matches = page.get_by_text(text, exact=exact)
+            budget.checkpoint()
+            for index in range(min(matches.count(), 5)):
+                budget.checkpoint()
+                visible = matches.nth(index).is_visible()
+                budget.checkpoint()
+
+                # Reject observations made across a page navigation.
+                if page.url != origin:
+                    return None
+
+                if visible:
+                    return kind
+        except (RequestCancelled, RequestDeadlineExceeded):
+            raise
+        except Exception:
+            budget.checkpoint()
+            if page.is_closed() or page.url != origin:
+                return None
+
+    budget.checkpoint()
+    return None
+
+
+def require_no_auth_protection(page, budget: RequestBudget) -> None:
+    """Stop automated form interaction on recognized protection pages."""
+    kind = detect_auth_protection(page, budget)
+    if kind is not None:
+        raise OperationError(kind, "Remote authentication protection")
+
+
+def wait_for_manual_verification(page, budget: RequestBudget) -> None:
+    """Wait for the user to complete verification in a visible browser.
+
+    Never interact with challenge controls, submit forms or reload pages.
+    A dashboard redirect permits subsequent session validation but does
+    not establish successful authentication by itself.
+    """
+    budget.checkpoint()
+
+    try:
+        while True:
+            budget.checkpoint()
+
+            if page.is_closed():
+                raise OperationError(
+                    ErrorKind.CAPTCHA_REQUIRED,
+                    "Manual verification window closed"
+                )
+
+            url = page.url
+
+            # Do not continue waiting on an unapproved origin.
+            if not any(is_trusted_origin(url, host) for host in (
+                'login-a-moje.o2.cz',
+                'pwsc-a-moje.o2.cz',
+            )):
+                raise OperationError(
+                    ErrorKind.LOGIN_ORIGIN_BLOCKED,
+                    "Unapproved manual verification origin"
+                )
+
+            protection = detect_auth_protection(page, budget)
+
+            if protection is ErrorKind.REQUEST_BLOCKED:
+                raise OperationError(
+                    ErrorKind.REQUEST_BLOCKED,
+                    "Remote access rejected during verification"
+                )
+
+            budget.checkpoint()
+
+            # Continue only after leaving the challenge and reaching
+            # the approved dashboard origin through user interaction.
+            if (
+                protection is None
+                and page.url == url
+                and is_trusted_origin(url, 'pwsc-a-moje.o2.cz')
+            ):
+                return
+
+            try:
+                budget.wait_ms(500, page.wait_for_timeout)
+            except (RequestCancelled, RequestDeadlineExceeded):
+                raise
+            except Exception:
+                budget.checkpoint()
+                if page.is_closed():
+                    raise OperationError(
+                        ErrorKind.CAPTCHA_REQUIRED,
+                        "Manual verification window closed"
+                    ) from None
+                raise
+
+    except RequestDeadlineExceeded:
+        # Keep automatic authentication suspended after an unfinished
+        # manual verification instead of reporting a transient timeout.
+        raise OperationError(
+            ErrorKind.CAPTCHA_REQUIRED,
+            "Manual verification time limit reached"
+        ) from None
+
+
 def _visible(page, selector: str, budget: RequestBudget):
     """Return the first visible and enabled matching form control."""
     budget.checkpoint()
@@ -148,6 +283,7 @@ def login_automatically(page, creds: tuple[str, str], *, budget: RequestBudget) 
     deadline failures may raise. CAPTCHA and MFA are not automated.
     """
     budget.checkpoint()
+    require_no_auth_protection(page, budget)
     email, password = creds
     username_selectors = (
         'input[type="email"]',
@@ -170,10 +306,11 @@ def login_automatically(page, creds: tuple[str, str], *, budget: RequestBudget) 
             tab = page.get_by_text(tab_text, exact=True)
             tab.first.wait_for(state='visible', timeout=budget.timeout_ms(8000))
             budget.checkpoint()
+            require_no_auth_protection(page, budget)
             tab.first.click(timeout=budget.timeout_ms(5000))
             budget.checkpoint()
             budget.wait_ms(350, page.wait_for_timeout)
-        except (RequestCancelled, RequestDeadlineExceeded):
+        except (OperationError, RequestCancelled, RequestDeadlineExceeded):
             raise
         except Exception:
             budget.checkpoint()
@@ -191,17 +328,19 @@ def login_automatically(page, creds: tuple[str, str], *, budget: RequestBudget) 
         try:
             page.wait_for_load_state('domcontentloaded', timeout=budget.timeout_ms(3500))
             budget.checkpoint()
-        except (RequestCancelled, RequestDeadlineExceeded):
+        except (OperationError, RequestCancelled, RequestDeadlineExceeded):
             raise
         except Exception:
             budget.checkpoint()
             pass
+        require_no_auth_protection(page, budget)
         # Password-first screens and two-step e-mail -> password are both supported.
         if not filled_email:
             for sel in username_selectors:
                 target = _visible(page, sel, budget)
                 if target:
                     budget.checkpoint()
+                    require_no_auth_protection(page, budget)
                     require_login_origin(page)
                     target.fill(email, timeout=budget.timeout_ms(3000))
                     budget.checkpoint()
@@ -212,6 +351,7 @@ def login_automatically(page, creds: tuple[str, str], *, budget: RequestBudget) 
                 target = _visible(page, sel, budget)
                 if target:
                     budget.checkpoint()
+                    require_no_auth_protection(page, budget)
                     require_login_origin(page)
                     target.fill(password, timeout=budget.timeout_ms(3000))
                     budget.checkpoint()
@@ -232,13 +372,14 @@ def login_automatically(page, creds: tuple[str, str], *, budget: RequestBudget) 
                 target = _visible(page, sel, budget)
                 if target:
                     budget.checkpoint()
+                    require_no_auth_protection(page, budget)
                     require_login_origin(page)
                     try:
                         target.click(timeout=budget.timeout_ms(3000))
                         budget.checkpoint()
                         clicked = True
                         break
-                    except (RequestCancelled, RequestDeadlineExceeded):
+                    except (OperationError, RequestCancelled, RequestDeadlineExceeded):
                         raise
                     except Exception:
                         budget.checkpoint()
@@ -248,24 +389,27 @@ def login_automatically(page, creds: tuple[str, str], *, budget: RequestBudget) 
                 target = _visible(page, password_selectors[0], budget) or _visible(page, username_selectors[0], budget)
                 if target:
                     budget.checkpoint()
+                    require_no_auth_protection(page, budget)
                     require_login_origin(page)
                     target.press('Enter', timeout=budget.timeout_ms(3000))
                     budget.checkpoint()
             # Don't resubmit credentials indefinitely if login fails.
+            require_no_auth_protection(page, budget)
             if filled_password:
                 try:
                     page.wait_for_url('**/pwsc-a-moje.o2.cz/**', timeout=budget.timeout_ms(12000))
                     budget.checkpoint()
-                except (RequestCancelled, RequestDeadlineExceeded):
+                except (OperationError, RequestCancelled, RequestDeadlineExceeded):
                     raise
                 except Exception:
                     budget.checkpoint()
                     pass
                 budget.checkpoint()
+                require_no_auth_protection(page, budget)
                 return True  # Caller validates authentication via actual API result.
         try:
             budget.wait_ms(1500, page.wait_for_timeout)
-        except (RequestCancelled, RequestDeadlineExceeded):
+        except (OperationError, RequestCancelled, RequestDeadlineExceeded):
             raise
         except Exception:
             budget.checkpoint()

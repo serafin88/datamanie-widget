@@ -21,6 +21,16 @@ def check_rediscovery_menu():
     program = compile(ast.Module(body=blocks, type_ignores=[]), '<account-menu-test>', 'exec')
     assert EN.get(label) == 'Rediscover Datamanie'
     assert 'Vyhledat Datamanii automaticky' not in EN
+    def walk_actions(menu, parents=()):
+        """Yield actions together with their containing submenu path."""
+        for action in menu.actions():
+            yield parents, action
+            submenu = action.menu()
+            if submenu is not None:
+                yield from walk_actions(
+                    submenu, parents + (action.text(),)
+                )
+
     for language in ('cs', 'en'):
         calls = []
         def callback(*args): calls.append('rediscover')
@@ -31,11 +41,20 @@ def check_rediscovery_menu():
             try:
                 widget = SimpleNamespace(demo=demo, settings={'dashboard_ref': 'auto'}, enable_autodetect=callback, edit_phone=forbidden, edit_credentials=forbidden, logout=forbidden, refresh_visible=forbidden)
                 exec(program, {'self': widget, 'menu': menu, 'tr': translate})
-                actions = [action for action in menu.actions() if action.text() == translate(label)]
+                matches = [
+                    (parents, action)
+                    for parents, action in walk_actions(menu)
+                    if action.text() == translate(label)
+                ]
+                actions = [action for parents, action in matches]
                 if demo:
                     assert not actions
                 else:
                     assert len(actions) == 1
+                    assert matches[0][0] == (
+                        translate('Účet a služba'),
+                    )
+                    assert actions[0].isEnabled()
                     assert not actions[0].isCheckable()
                     actions[0].trigger()
                     assert calls == ['rediscover']
@@ -45,7 +64,7 @@ def check_rediscovery_menu():
 
 def test_demo():
     original = app.ROOT, app.CONFIG, app.CACHE
-    forbidden = ('credential_state', "get_credentials", "save_credentials", "clear_credentials", "configure_credentials", "login_automatically", "set_windows_startup", "windows_startup_enabled", "FetchThread")
+    forbidden = ('credential_state', "get_credentials", "save_credentials", "clear_credentials", "configure_credentials", "login_automatically", "set_windows_startup", "windows_startup_enabled", "startup_supported", "startup_enabled", "set_startup", "FetchThread")
     captured = []
     # Capture actual Qt menu actions without entering a blocking menu event loop.
     class TestMenu(app.QMenu):
@@ -80,7 +99,7 @@ def test_demo():
                 w.toggle_startup(True)
                 w.switch_variant(True)
                 w.set_theme("dark")
-                forbidden_labels = ["Znovu vyhledat Datamanii", "Filtr telefonn\u00edho \u010d\u00edsla\u2026", "Nastavit e-mail / heslo\u2026", "Odhl\u00e1sit se\u2026", "Spustit test s viditeln\u00fdm Edge", "Spou\u0161t\u011bt automaticky s Windows", "P\u0159epnout do b\u011b\u017en\u00e9ho re\u017eimu", "Spustit diagnostickou konzoli"]
+                forbidden_labels = ["Znovu vyhledat Datamanii", "Filtr telefonn\u00edho \u010d\u00edsla\u2026", "Nastavit e-mail / heslo\u2026", "Odhl\u00e1sit se\u2026", "Spustit test s viditeln\u00fdm Edge", "Spou\u0161t\u011bt automaticky s Windows", "Spouštět automaticky po přihlášení", "P\u0159epnout do b\u011b\u017en\u00e9ho re\u017eimu", "Spustit diagnostickou konzoli"]
                 for language in ("cs", "en"):
                     w.change_language(language)
                     captured.clear()
@@ -109,7 +128,7 @@ def test_demo():
 def test_cli():
     cases = [("--visible-browser",), ("--install-startup",), ("--remove-startup",), ("--uninstall-cleanup",), ("--keep-preferences",), ("--handoff-from", "123")]
     with ExitStack() as stack:
-        mocks = [stack.enter_context(patch.object(app, name, side_effect=AssertionError(name))) for name in ("set_windows_startup", "uninstall_cleanup", "await_previous_instance", "run_gui", "get_credentials", "clear_credentials")]
+        mocks = [stack.enter_context(patch.object(app, name, side_effect=AssertionError(name))) for name in ("set_windows_startup", "set_startup", "uninstall_cleanup", "await_previous_instance", "run_gui", "get_credentials", "clear_credentials")]
         for flags in cases:
             with patch.object(sys, "argv", ["app.py", "--demo", *flags]), redirect_stderr(StringIO()):
                 try:

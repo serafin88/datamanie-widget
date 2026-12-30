@@ -35,7 +35,7 @@ class WidgetGuiTests(unittest.TestCase):
         self.start_patch(app, 'diagnostic')
         self.warning = self.start_patch(app, 'show_warning')
         self.start_patch(app.QTimer, 'singleShot')
-        self.settings = {'dashboard_ref': 'auto', 'phone': '', 'language': 'cs', 'theme': 'light', 'paused': False, 'refresh_minutes': 10}
+        self.settings = {'dashboard_ref': 'auto', 'phone': '', 'language': 'cs', 'theme': 'light', 'paused': False, 'refresh_minutes': 15}
         app.write_json(self.config, self.settings)
         now = datetime.now(timezone.utc)
         self.data = dict(total_gb=100, remaining_gb=75, credit=200, dashboard_ref='O2PRP.TARIFF.123', updated_at=now.isoformat(), expiry_iso=(now+timedelta(days=15)).isoformat())
@@ -65,7 +65,7 @@ class WidgetGuiTests(unittest.TestCase):
         self.assertEqual(widget.total.text(), '/ '+chr(8212)+' GB')
         self.assertEqual(widget.remaining.toolTip(), str())
         self.assertEqual(widget.total.toolTip(), str())
-        self.assertEqual(widget.expiry.text(), chr(8212))
+        self.assertEqual(widget.expiry.text(), 'Obnova: ' + chr(8212))
         self.assertEqual(widget.spent.text(), str())
         self.assertEqual(widget.percent.text(), str())
         self.assertEqual(widget.fill.width(), 0)
@@ -81,10 +81,37 @@ class WidgetGuiTests(unittest.TestCase):
         self.assertEqual(w.remaining.text(), app.number(75)+' GB')
 
     def test_invalid_cache(self):
-        app.write_json(self.cache, dict(self.data, total_gb=0))
+        app.write_json(self.cache, dict(
+            self.data,
+            total_gb=0,
+            remaining_gb=-1,
+            credit=None,
+            expiry_iso=None,
+        ))
         w = self.make_widget()
         self.check_empty(w)
         self.assertTrue(w.configured)
+
+    def test_partial_cache_preserves_valid_values(self):
+        # An invalid total must not discard independent valid values.
+        app.write_json(self.cache, dict(self.data, total_gb=0))
+        w = self.make_widget()
+        self.assertTrue(w.configured)
+        self.assertFalse(w.blocked)
+        self.assertIsNone(w.values['total_gb'])
+        self.assertEqual(w.values['remaining_gb'], 75)
+        self.assertEqual(w.values['credit_reported'], 200)
+        self.assertEqual(w.values['dashboard_ref'],
+                         self.data['dashboard_ref'])
+        self.assertEqual(w.values['expiry_iso'],
+                         self.data['expiry_iso'])
+        self.assertEqual(w.remaining.text(), app.number(75)+' GB')
+        self.assertEqual(w.total.text(), '/ '+chr(8212)+' GB')
+        self.assertEqual(w.fill.width(), 0)
+
+        # An unknown ratio must never be presented as zero percent.
+        self.assertEqual(w.percent.text(),
+                         chr(8212) + ' % zb\u00fdv\u00e1')
 
     def test_cache_reference_mismatch(self):
         app.write_json(self.config, dict(self.settings, dashboard_ref='O2PRP.TARIFF.456'))
@@ -106,6 +133,94 @@ class WidgetGuiTests(unittest.TestCase):
         self.assertFalse(w.blocked)
         self.assertFalse(w.timer.isActive())
         self.check_empty(w)
+
+    def check_protection_footer_geometry(self, language, scale):
+        """Verify both protection footer paths using real Qt geometry."""
+        expected = {
+            'cs': 'Autoaktualizace pozastaveny.',
+            'en': 'Automatic updates are suspended.',
+        }[language]
+
+        app.write_json(
+            self.config,
+            dict(self.settings, language=language, widget_scale=scale),
+        )
+        app.write_json(self.cache, self.data)
+
+        with patch.object(app, 'initial_language', return_value=language):
+            with patch.object(translations, '_language', language):
+                w = self.make_widget()
+                try:
+                    w.timer.stop()
+                    self.assertEqual(w.scale, scale)
+                    self.assertTrue(w.configured)
+                    self.assertFalse(w.demo)
+                    self.assertFalse(w.blocked)
+                    self.assertFalse(w.paused)
+
+                    hold = app.ErrorKind.CAPTCHA_REQUIRED.value
+                    w._auth_protection_hold = hold
+
+                    w.show()
+                    self.qt.processEvents()
+
+                    # Exercise both independent production rendering paths.
+                    for method in ('update_values', 'set_error'):
+                        with self.subTest(method=method):
+                            w.footer_info.setText('')
+                            if method == 'update_values':
+                                w.update_values()
+                            else:
+                                w.set_error(hold)
+
+                            w.layout().activate()
+                            self.qt.processEvents()
+
+                            label = w.footer_info
+                            self.assertEqual(label.text(), expected)
+                            self.assertTrue(label.isVisible())
+
+                            metrics = label.fontMetrics()
+                            required = max(
+                                metrics.horizontalAdvance(expected),
+                                metrics.boundingRect(expected).width(),
+                            )
+                            available = (
+                                label.contentsRect().width()
+                                - 2 * label.margin()
+                            )
+
+                            print(
+                                f'{language} {scale}% {method}: '
+                                f'{required}px / {available}px',
+                                flush=True,
+                            )
+
+                            self.assertLessEqual(required, available)
+                            self.assertTrue(label.toolTip())
+
+                            tooltip = self.tooltip_text(w.status.toolTip())
+                            full = {
+                                'cs': 'Automatické aktualizace jsou pozastaveny.',
+                                'en': 'Automatic updates are suspended.',
+                            }[language]
+                            self.assertIn(full, tooltip)
+                            self.assertEqual(w._auth_protection_hold, hold)
+                            self.assertFalse(w.timer.isActive())
+
+                finally:
+                    w.hide()
+                    w.timer.stop()
+
+    def test_protection_footer_cs_all_scales(self):
+        for scale in range(50, 201, 25):
+            with self.subTest(scale=scale):
+                self.check_protection_footer_geometry('cs', scale)
+
+    def test_protection_footer_en_all_scales(self):
+        for scale in range(50, 201, 25):
+            with self.subTest(scale=scale):
+                self.check_protection_footer_geometry('en', scale)
 
     def test_paused_widget(self):
         app.write_json(self.config, dict(self.settings, paused=True))
@@ -398,6 +513,503 @@ class WidgetGuiTests(unittest.TestCase):
         document = QTextDocument()
         document.setHtml(value)
         return document.toPlainText()
+
+
+    def capture_startup_menu(self, widget, trigger=False):
+        """Inspect real Qt actions during the lifetime of the menu."""
+        captured = []
+        original_menu = app.QMenu
+        startup_labels = {
+            "Spouštět automaticky po přihlášení",
+            "Start automatically at login",
+            "Spouštět automaticky s Windows",
+        }
+
+        class CaptureMenu(original_menu):
+            def exec(self, *args):
+                def walk(menu):
+                    for action in menu.actions():
+                        if not action.isSeparator():
+                            captured.append((
+                                action.text(),
+                                action.isCheckable(),
+                                action.isChecked(),
+                                action.isEnabled(),
+                                action.toolTip(),
+                            ))
+
+                            if (
+                                trigger
+                                and action.text() in startup_labels
+                                and action.isEnabled()
+                            ):
+                                action.trigger()
+
+                        submenu = action.menu()
+
+                        if submenu is not None:
+                            walk(submenu)
+
+                walk(self)
+
+        with patch.object(app, "QMenu", CaptureMenu):
+            widget.open_menu()
+
+        return captured
+
+    def startup_actions(self, widget, trigger=False):
+        labels = {
+            "Spouštět automaticky po přihlášení",
+            "Start automatically at login",
+            "Spouštět automaticky s Windows",
+        }
+
+        return [
+            action
+            for action in self.capture_startup_menu(widget, trigger)
+            if action[0] in labels
+        ]
+
+    def test_startup_shared_label(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "startup_supported", return_value=True):
+            with patch.object(app, "startup_enabled", return_value=False):
+                for platform in ("win32", "linux"):
+                    for language, label in (
+                        ("cs", "Spouštět automaticky po přihlášení"),
+                        ("en", "Start automatically at login"),
+                    ):
+                        with self.subTest(
+                            platform=platform, language=language
+                        ):
+                            with patch.object(app.sys, "platform", platform):
+                                with patch.object(
+                                    translations, "_language", language
+                                ):
+                                    actions = self.startup_actions(widget)
+
+                            self.assertEqual(len(actions), 1)
+                            self.assertEqual(actions[0][:4], (
+                                label, True, False, True
+                            ))
+
+    def test_startup_checked_state(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "startup_supported", return_value=True):
+            for enabled in (True, False):
+                with self.subTest(enabled=enabled):
+                    with patch.object(
+                        app, "startup_enabled", return_value=enabled
+                    ) as query:
+                        actions = self.startup_actions(widget)
+
+                    self.assertEqual(len(actions), 1)
+                    self.assertEqual(actions[0][1:4], (
+                        True, enabled, True
+                    ))
+                    query.assert_called_once_with()
+
+    def test_startup_query_error(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "startup_supported", return_value=True):
+            for error in (OSError, RuntimeError):
+                for language, tooltip in (
+                    ("cs", "Stav automatického spouštění nelze ověřit."),
+                    ("en", "Unable to verify automatic startup status."),
+                ):
+                    with self.subTest(error=error, language=language):
+                        with patch.object(
+                            translations, "_language", language
+                        ):
+                            with patch.object(
+                                app, "startup_enabled",
+                                side_effect=error("Synthetic error"),
+                            ):
+                                actions = self.startup_actions(widget)
+
+                        self.assertEqual(len(actions), 1)
+                        self.assertTrue(actions[0][1])
+                        self.assertFalse(actions[0][3])
+                        self.assertEqual(actions[0][4], "<qt>" + tooltip + "</qt>")
+
+    def test_startup_unsupported_hidden(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "startup_supported", return_value=False):
+            with patch.object(
+                app, "startup_enabled",
+                side_effect=AssertionError("Unexpected query"),
+            ) as query:
+                self.assertEqual(self.startup_actions(widget), [])
+                query.assert_not_called()
+
+    def test_startup_demo_hidden(self):
+        widget = self.make_widget(True)
+
+        with patch.object(
+            app, "startup_supported",
+            side_effect=AssertionError("Unexpected availability query"),
+        ) as supported:
+            with patch.object(
+                app, "startup_enabled",
+                side_effect=AssertionError("Unexpected startup query"),
+            ) as query:
+                self.assertEqual(self.startup_actions(widget), [])
+                supported.assert_not_called()
+                query.assert_not_called()
+
+    def test_startup_toggle_enable(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "set_startup") as setter:
+            widget.toggle_startup(True)
+            setter.assert_called_once_with(True)
+
+        self.warning.assert_not_called()
+
+    def test_startup_toggle_disable(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "set_startup") as setter:
+            widget.toggle_startup(False)
+            setter.assert_called_once_with(False)
+
+        self.warning.assert_not_called()
+
+    def test_startup_toggle_error(self):
+        widget = self.make_widget()
+
+        for error in (OSError, RuntimeError):
+            for language in ("cs", "en"):
+                with self.subTest(error=error, language=language):
+                    self.warning.reset_mock()
+
+                    with patch.object(
+                        translations, "_language", language
+                    ):
+                        with patch.object(
+                            app, "set_startup",
+                            side_effect=error("Synthetic error"),
+                        ) as setter:
+                            widget.toggle_startup(True)
+                            setter.assert_called_once_with(True)
+
+                        self.warning.assert_called_once_with(
+                            widget,
+                            app.tr("Automatické spouštění"),
+                            app.tr(
+                                "Nastavení automatického spouštění se nezdařilo."
+                            ),
+                        )
+
+    def test_startup_toggle_demo_isolation(self):
+        widget = self.make_widget(True)
+
+        with patch.object(
+            app, "set_startup",
+            side_effect=AssertionError("Unexpected startup change"),
+        ) as setter:
+            widget.toggle_startup(True)
+            widget.toggle_startup(False)
+            setter.assert_not_called()
+
+        self.warning.assert_not_called()
+
+    def test_startup_action_signal(self):
+        widget = self.make_widget()
+
+        with patch.object(app, "startup_supported", return_value=True):
+            for enabled in (False, True):
+                with self.subTest(enabled=enabled):
+                    with patch.object(
+                        app, "startup_enabled", return_value=enabled
+                    ):
+                        with patch.object(app, "set_startup") as setter:
+                            actions = self.startup_actions(
+                                widget, trigger=True
+                            )
+
+                        self.assertEqual(len(actions), 1)
+                        self.assertEqual(actions[0][1:4], (
+                            True, enabled, True
+                        ))
+                        setter.assert_called_once_with(not enabled)
+
+        self.warning.assert_not_called()
+
+
+
+    # HELP-01: use actual Qt URLs, but never launch a real browser.
+    def test_help_localized_local_url(self):
+        from PySide6.QtGui import QDesktopServices
+
+        for demo in (False, True):
+            w = self.make_widget(demo)
+            for language in ("cs", "en"):
+                with self.subTest(demo=demo, language=language):
+                    w.change_language(language)
+                    expected = (
+                        Path(app.__file__).resolve().parent
+                        / "help" / (language + ".html")
+                    )
+                    self.assertTrue(expected.is_file())
+                    self.warning.reset_mock()
+
+                    with patch.object(
+                        QDesktopServices, "openUrl", return_value=True
+                    ) as opener:
+                        w.open_help()
+
+                    opener.assert_called_once()
+                    url = opener.call_args.args[0]
+                    self.assertTrue(url.isLocalFile())
+                    self.assertEqual(
+                        Path(url.toLocalFile()), expected
+                    )
+                    self.warning.assert_not_called()
+
+    def test_help_open_failure(self):
+        from PySide6.QtGui import QDesktopServices
+
+        w = self.make_widget()
+        for language in ("cs", "en"):
+            w.change_language(language)
+            for failure in (False, OSError, RuntimeError):
+                with self.subTest(language=language, failure=failure):
+                    self.warning.reset_mock()
+                    options = (
+                        {"return_value": False}
+                        if failure is False
+                        else {"side_effect": failure("Synthetic failure")}
+                    )
+                    with patch.object(
+                        QDesktopServices, "openUrl", **options
+                    ) as opener:
+                        w.open_help()
+
+                    opener.assert_called_once()
+                    self.warning.assert_called_once_with(
+                        w, app.tr("Nápověda"),
+                        app.tr("Nápovědu nelze otevřít.")
+                    )
+
+    def test_help_missing_file(self):
+        from PySide6.QtGui import QDesktopServices
+
+        w = self.make_widget()
+        with patch.object(app, "__file__", str(self.root / "app.py")):
+            with patch.object(QDesktopServices, "openUrl") as opener:
+                w.open_help()
+
+        opener.assert_not_called()
+        self.warning.assert_called_once_with(
+            w, app.tr("Nápověda"),
+            app.tr("Nápovědu nelze otevřít.")
+        )
+
+    def test_help_shutdown_guard(self):
+        from PySide6.QtGui import QDesktopServices
+
+        w = self.make_widget()
+        with patch.object(w, "_closing", True):
+            with patch.object(QDesktopServices, "openUrl") as opener:
+                w.open_help()
+
+        opener.assert_not_called()
+        self.warning.assert_not_called()
+
+    # SETUP-01.B: limited reentry, not the future full setup wizard.
+    def test_setup_guide_dialog_contract(self):
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel
+
+        w = self.make_widget()
+        w.timer.stop()
+
+        for language in ("cs", "en"):
+            w.change_language(language)
+
+            for initial in (False, True):
+                for accepted in (False, True):
+                    with self.subTest(
+                        language=language,
+                        initial=initial,
+                        accepted=accepted,
+                    ):
+                        w.settings["welcome_seen"] = False
+                        before = dict(w.settings)
+
+                        def inspect_dialog(dialog):
+                            title = (
+                                "První spuštění" if initial
+                                else "Průvodce nastavením…"
+                            )
+                            self.assertEqual(
+                                dialog.windowTitle(), app.tr(title)
+                            )
+
+                            labels = dialog.findChildren(QLabel)
+                            self.assertEqual(len(labels), 5)
+                            for label in labels:
+                                self.assertEqual(
+                                    label.textFormat(),
+                                    app.Qt.TextFormat.PlainText
+                                )
+
+                            headings = [
+                                label for label in labels
+                                if label.text() ==
+                                app.tr("Důležité upozornění")
+                            ]
+                            self.assertEqual(len(headings), 1)
+                            self.assertTrue(headings[0].font().bold())
+
+                            notices = [
+                                label.text() for label in labels
+                                if "CAPTCHA" in label.text()
+                            ]
+                            self.assertEqual(len(notices), 1)
+                            self.assertIn("Moje O₂" if language == "cs"
+                                          else "My O₂", notices[0])
+
+                            box = dialog.findChild(QDialogButtonBox)
+                            self.assertIsNotNone(box)
+                            yes = box.button(
+                                QDialogButtonBox.StandardButton.Yes
+                            )
+                            no = box.button(
+                                QDialogButtonBox.StandardButton.No
+                            )
+                            self.assertEqual(yes.text(), app.tr("Ano"))
+                            self.assertEqual(no.text(), app.tr("Ne"))
+                            self.assertTrue(no.isDefault())
+                            self.assertFalse(yes.autoDefault())
+
+                            (yes if accepted else no).click()
+                            return dialog.result()
+
+                        with patch.object(
+                            w, "persist_preferences"
+                        ) as persist:
+                            with patch.object(
+                                w, "edit_credentials"
+                            ) as edit:
+                                with patch.object(
+                                    QDialog, "exec", inspect_dialog
+                                ):
+                                    w.first_run_guide(initial=initial)
+
+                        expected = dict(before)
+                        if initial:
+                            expected["welcome_seen"] = True
+                            persist.assert_called_once_with()
+                        else:
+                            persist.assert_not_called()
+
+                        self.assertEqual(w.settings, expected)
+                        if accepted:
+                            edit.assert_called_once_with()
+                        else:
+                            edit.assert_not_called()
+
+    def test_setup_guide_demo_and_shutdown_guards(self):
+        from PySide6.QtWidgets import QDialog
+
+        for demo, closing in ((True, False), (False, True)):
+            w = self.make_widget(demo)
+            with self.subTest(demo=demo, closing=closing):
+                before = dict(w.settings)
+                with patch.object(w, "_closing", closing):
+                    with patch.object(QDialog, "exec") as dialog:
+                        with patch.object(
+                            w, "persist_preferences"
+                        ) as persist:
+                            with patch.object(
+                                w, "edit_credentials"
+                            ) as edit:
+                                w.first_run_guide()
+                                w.first_run_guide(initial=False)
+
+                dialog.assert_not_called()
+                persist.assert_not_called()
+                edit.assert_not_called()
+                self.assertEqual(w.settings, before)
+
+    def test_help_setup_menu_contract(self):
+        original_menu = app.QMenu
+        for demo in (False, True):
+            w = self.make_widget(demo)
+
+            for language, labels in (
+                ("cs", (
+                    "Nápověda", "O aplikaci", "Nastavení aplikace",
+                    "Průvodce nastavením…", "Diagnostika",
+                    "Otevřít diagnostický protokol…",
+                    "Otevřít havarijní protokol…",
+                )),
+                ("en", (
+                    "Help", "About", "Application settings",
+                    "Setup guide…", "Diagnostics",
+                    "Open diagnostic log…", "Open crash log…",
+                )),
+            ):
+                with self.subTest(demo=demo, language=language):
+                    w.change_language(language)
+                    help_label, about, settings, guide, diagnostics, log, crash = labels
+                    captured = []
+
+                    class CaptureMenu(original_menu):
+                        def exec(self, *args):
+                            def walk(menu, parents=()):
+                                for action in menu.actions():
+                                    if action.isSeparator():
+                                        continue
+                                    label = action.text()
+                                    captured.append((parents, label))
+                                    if label in (help_label, guide):
+                                        action.trigger()
+                                    submenu = action.menu()
+                                    if submenu is not None:
+                                        walk(submenu, parents + (label,))
+                            walk(self)
+
+                    with patch.object(w, "open_help") as help_call:
+                        with patch.object(w, "first_run_guide") as setup:
+                            with patch.object(
+                                app, "startup_supported",
+                                return_value=False
+                            ):
+                                with patch.object(app, "QMenu", CaptureMenu):
+                                    w.open_menu()
+
+                    self.assertEqual(
+                        captured.count(((), help_label)), 1
+                    )
+                    root_labels = [
+                        label for parents, label in captured
+                        if not parents
+                    ]
+                    self.assertEqual(
+                        root_labels[root_labels.index(help_label) + 1],
+                        about
+                    )
+                    self.assertIn(((diagnostics,), log), captured)
+                    self.assertIn(((diagnostics,), crash), captured)
+                    help_call.assert_called_once()
+
+                    if demo:
+                        self.assertFalse(any(
+                            label == guide for _, label in captured
+                        ))
+                        setup.assert_not_called()
+                    else:
+                        self.assertEqual(
+                            captured.count(((settings,), guide)), 1
+                        )
+                        setup.assert_called_once_with(initial=False)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -1,16 +1,25 @@
 # Datamanie Widget
 
+> [!CAUTION]
+> **Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.**
+
 [English version](README.md)
 
-Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní pro Windows. Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu. Projekt je nezávislý a není podporován ani schválen společností O2.
+Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní. Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu. Projekt je nezávislý a není podporován ani schválen společností O2.
 
 ![Světlý](docs/images/cs/widget-light.png) ![Tmavý](docs/images/cs/widget-dark.png)
 
 ## Stažení a instalace
 
-**Aktuální vydání: [v1.1.1](https://github.com/serafin88/datamanie-widget/releases/tag/v1.1.1) – bezpečnostní a stabilizační aktualizace.**
+Pro verzi 1.2.0 vybírejte soubory z [oficiálních vydání](https://github.com/serafin88/datamanie-widget/releases).
+Před instalací porovnejte SHA-256 se zveřejněným součtem pro stejnou verzi a platformu.
 
-Stáhněte instalační soubor pro Windows a ověřte jeho kontrolní součet SHA-256 podle souboru `SHA256SUMS.txt` přiloženého k vydání.
+- **Linux Mint 27 amd64** — pro Cinnamon nebo Xfce na X11 použijte `datamanie-widget_1.2.0_amd64.deb`.
+  V adresáři se staženým souborem spusťte `sudo apt install ./datamanie-widget_1.2.0_amd64.deb`.
+  Viz [požadavky a instalace](docs/cs/USER_GUIDE.md#linux).
+- **Windows x64** — spusťte `DatamanieWidget-Setup-1.2.0.exe`.
+
+### Windows
 
 Požadavky:
 
@@ -25,6 +34,58 @@ WebView2, Edge Beta, Dev ani Canary nejsou náhradou. Pokud Edge chybí, interak
 Instalátor kontroluje existenci spustitelného souboru prohlížeče, nikoliv jeho funkčnost nebo schopnost spuštění.
 
 Přihlašovací údaje O2 nastavte v menu widgetu.
+
+## Verze 1.2.0
+
+Správce vybral verzi 1.2.0 k vydání. Viz [stav zveřejnění](docs/ROADMAP.md#release-strategy).
+
+Schválené cílové platformy:
+
+| Platforma | Architektura | Pracovní prostředí |
+|---|---|---|
+| Windows 10 | x64 | Nativní prostředí Windows |
+| Windows 11 | x64 | Nativní prostředí Windows |
+| Linux Mint 27 | amd64 | Cinnamon X11 |
+| Linux Mint 27 | amd64 | Xfce X11 |
+
+Vývojové změny zahrnují:
+
+- Integraci do oznamovací oblasti.
+- Vylepšené automatické spouštění a odinstalaci.
+- Vylepšenou klasifikaci síťových chyb a chování aktualizací.
+- Vylepšené zobrazení platnosti a kreditů účtu.
+- Vylepšené přihlašování a správu životního cyklu přihlašovacích údajů.
+- Nativní linuxový balíček DEB.
+
+Instalátor pro Windows a balíček DEB prošly [technickou akceptací](docs/BLOCK_C_ACCEPTANCE.md)
+na příslušných cílových platformách. Nezávislý audit bezpečnosti
+a předatelnosti projektu zůstal nedokončený.
+
+### Požadavky pro Linux
+
+- Python 3.14 nebo novější.
+- Systémové PySide6 / Qt Widgets 6.10.2 nebo novější.
+- Python keyring od verze 25, nižší než 27.
+- greenlet od verze 3.1.1, nižší než 4.
+- Node.js 20 nebo novější.
+- Systémové Chromium 159 nebo novější.
+- Dostupné a odemčené systémové úložiště Secret Service.
+
+Doporučeným poskytovatelem úložiště je GNOME Keyring.
+Při automatickém přihlášení nebo přihlášení otiskem prstu
+může úložiště zůstat uzamčené.
+
+Sandbox Chromium je povinný. Aplikace nenabízí spuštění
+prohlížeče bez sandboxu ani ukládání hesel v otevřené textové podobě.
+
+Ostatní linuxové distribuce, Wayland, Chromium Snap a balíčky RPM
+nejsou součástí schváleného rozsahu podpory.
+
+Minimální verze závislostí nezaručují kompatibilitu se všemi
+jejich novějšími verzemi.
+
+Podrobné požadavky na instalaci, integraci do pracovního prostředí
+a odinstalaci obsahují [systémové požadavky pro Linux](packaging/linux/SYSTEM_REQUIREMENTS.md).
 
 ## Bezpečnostní a stabilizační změny ve verzi 1.1.1
 
@@ -67,8 +128,7 @@ Stahujte pouze z oficiálních vydání projektu. Nevypínejte Windows Defender,
 
 - Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu O2.
 - Webové rozhraní O2 se může změnit.
-- Linux není podporovanou platformou vydání.
-- Bitová reprodukovatelnost sestavení nebyla prokázána.
+- Dvě sestavení DEB ve stejném prostředí byla bajtově shodná. Reprodukovatelnost mezi prostředími ani u Windows nebyla prokázána.
 - Další akceptovaná omezení auditu jsou zaznamenána v projektové dokumentaci.
 
 Viz [známé problémy](docs/KNOWN_ISSUES.md) a [auditní dokumentace](docs/AUDIT.md).
@@ -78,6 +138,10 @@ Viz [známé problémy](docs/KNOWN_ISSUES.md) a [auditní dokumentace](docs/AUDI
 - [Uživatelský návod](docs/cs/USER_GUIDE.md)
 - [Sestavení](docs/BUILD.md)
 - [Architektura](docs/ARCHITECTURE.md)
+- [Systémové požadavky pro Linux](packaging/linux/SYSTEM_REQUIREMENTS.md)
+- [Pravidla linuxové distribuce](packaging/linux/DISTRIBUTION_POLICY.md)
+- [Ověření linuxových komponent](packaging/linux/PAYLOAD_VERIFICATION.md)
+- [Licence linuxových komponent třetích stran](packaging/linux/THIRD_PARTY_NOTICES_LINUX.md)
 - [Bezpečnost a hlášení zranitelností](SECURITY.md)
 - [Auditní dokumentace](docs/AUDIT.md)
 - [Výsledky testování](docs/TEST_REPORT.md)

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Datamanie Widget — User help</title><style>*{box-sizing:border-box} :root{color-scheme:light dark;--bg:#f4f6f9;--panel:#fff;--fg:#202936;--muted:#526174;--line:#d5dce5;--link:#205da1;--warn:#855300;--warnbg:#fff8e9} @media(prefers-color-scheme:dark){:root{--bg:#202124;--panel:#292c31;--fg:#e8eaf0;--muted:#b9c1ce;--line:#484e58;--link:#93b9ec;--warn:#e9b64e;--warnbg:#352e20}} body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,sans-serif;overflow-wrap:anywhere} header{max-width:1180px;margin:auto;padding:32px 24px 20px} header h1{font-size:2rem;margin:0} header p{color:var(--muted);margin:4px 0} .layout{max-width:1180px;margin:auto;padding:0 24px 40px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;align-items:start} nav,main{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px} nav{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto} nav ul{list-style:none;padding:0;margin:12px 0 0} nav li{margin:8px 0} a{color:var(--link)} h2{font-size:1.45rem;border-bottom:1px solid var(--line);padding-bottom:8px;margin-top:2em;scroll-margin-top:16px} h2:first-of-type{margin-top:1em} h3{font-size:1.15rem} .notice{border:1px solid var(--warn);border-radius:6px;padding:16px;background:var(--warnbg);margin:20px 0} .notice strong{color:var(--warn)} .notice p{margin:8px 0 0} table{width:100%;border-collapse:collapse;font-size:.95rem} th,td{border:1px solid var(--line);padding:10px;text-align:left;vertical-align:top} pre{padding:12px;background:var(--bg);border-radius:6px;overflow:auto} code{font-family:ui-monospace,monospace} footer{color:var(--muted);margin-top:32px} @media(max-width:760px){.layout{grid-template-columns:1fr;padding:0 12px 24px} nav{position:static;max-height:none} main,nav{padding:16px} header{padding:20px 12px}} @media print{nav{display:none}.layout{display:block}main{border:0}body{background:white;color:black}}/* Application title accent */
+h1 { color: #185ABD; }
+@media (prefers-color-scheme: dark) {
+    h1 { color: #8AB4F8; }
+}
+</style></head><body><header id="top"><h1>Datamanie Widget</h1><p>User help · 1.2.0</p></header><div class="layout"><nav aria-label="Contents"><strong>Contents</strong><ul><li><a href="#supported-environments">Supported environments</a></li><li><a href="#installation">Installation</a></li><li><a href="#first-launch-and-account-configuration">First launch and account configuration</a></li><li><a href="#widget-controls">Widget controls</a></li><li><a href="#notification-area">Notification area</a></li><li><a href="#automatic-startup">Automatic startup</a></li><li><a href="#account-information">Account information</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#uninstallation">Uninstallation</a></li><li><a href="#logout-and-account-privacy">Logout and account privacy</a></li><li><a href="#diagnostics-and-data-sharing">Diagnostics and data sharing</a></li></ul></nav><main>
+<p>This guide describes the 1.2.0 development version. The current public release v1.1.1 supports Windows only. Final acceptance and public distribution of the new version remain pending.</p>
+<h2 id="supported-environments">Supported environments</h2>
+<ul>
+<li>Windows 10 and Windows 11 x64.</li>
+<li>Linux Mint 27 Cinnamon X11, amd64.</li>
+<li>Linux Mint 27 Xfce X11, amd64.</li>
+</ul>
+<p>Other Linux distributions, Wayland and Chromium Snap are outside the supported target scope.</p>
+<h2 id="installation">Installation</h2>
+<h3 id="windows">Windows</h3>
+<p>Install Microsoft Edge Stable and Microsoft Visual C++ Redistributable x64 (14.51.36247 or newer) from <a href="https://aka.ms/vc14/vc_redist.x64.exe">Microsoft</a>.</p>
+<p>The Microsoft runtime installation may require administrator rights. The widget installer does not bundle it.</p>
+<p>Run the widget installer and select a language.</p>
+<p>The interactive installation wizard includes a <strong>Security notice</strong> page explaining the unsigned distribution status, possible Windows security warnings and the purpose and limitations of SHA-256 checksums.</p>
+<p>Read the notice before continuing with installation.</p>
+<p>Windows may display its own security warning before the installer starts. The installer's information page does not replace Windows security checks or override security policies.</p>
+<p>Continue through the installation wizard and configure automatic startup as required.</p>
+<p>The project-generated Windows executables and installer are not digitally signed. Verify the release checksums. Do not disable Windows Defender, SmartScreen or other security protections to install the application.</p>
+<h3 id="linux">Linux</h3>
+<p>Use the native amd64 DEB package intended for Linux Mint 27.</p>
+<p>Verify the package checksum against trusted project evidence before installation.</p>
+<p>Install the verified package through the system package manager. APT can resolve the declared dependencies.</p>
+<p>The application requires system Python, Qt, Node.js and Chromium, together with an available system credential store.</p>
+<p>See the complete Linux system requirements (in the project documentation).</p>
+<p>GNOME Keyring is recommended. Automatic desktop login or fingerprint authentication may leave the keyring locked. Unlock it when requested by the desktop environment.</p>
+<p>Do not run the widget as root.</p>
+<p>If migrating from a development installation, disable its automatic startup before installing the native package.</p>
+<h2 id="first-launch-and-account-configuration">First launch and account configuration</h2><aside class="notice"><strong>⚠ Important notice</strong><p>Datamanie Widget is an unofficial application that uses the My O₂ web interface. Excessive requests or repeated unsuccessful login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.</p></aside><h3>Running the setup guide again</h3>
+<p>Select Setup guide… in the Application settings menu. The guide can be opened again without restoring default preferences. Select No if you do not want to proceed to account configuration. This option is not available in demo mode.</p>
+<p>Launch Datamanie Widget from the application menu.</p>
+<p>Use the gear menu and select:</p>
+<p><strong>Account and service &gt; Set email / password…</strong></p>
+<p>Enter the email address and password of your My O2 account.</p>
+<p>The application is intended for prepaid Datamanie 100 GB with a 30-day package period. Email/password authentication has been tested with one account.</p>
+<p>If necessary, use <strong>Phone number filter…</strong> to select a specific Czech telephone number.</p>
+<p>An empty filter removes the telephone number restriction. Use <strong>Rediscover Datamanie</strong> to repeat service discovery.</p>
+<p>Wait for the current update to finish before changing account settings.</p>
+<h3>Integrated user help</h3>
+<p>The Help action in the widget menu opens the local user guide in the default web browser, using the application language. The guide can be read offline and is also available in demo mode.</p>
+<h2 id="widget-controls">Widget controls</h2>
+<p>Open the main menu using the gear icon.</p>
+<p>Available controls include:</p>
+<ul>
+<li>Refresh: request an immediate update.</li>
+<li>Refresh interval: 15, 30 or 60 minutes (default: 15 minutes).</li>
+<li>Pause updates / Resume updates: control automatic loading.</li>
+<li>Theme: select light or dark appearance.</li>
+<li>Widget size: 50, 75, 100, 125, 150, 175 or 200%.</li>
+<li>Language: select Czech or English.</li>
+<li>Account and service: manage credentials and service selection.</li>
+<li>Application settings: manage startup and open the settings folder and reopen the setup guide.</li>
+<li>Diagnostics: access diagnostic functions.</li>
+<li>Help: opens the local user guide in the browser.</li><li>About: display application information.</li>
+<li>Exit: close the application.</li>
+</ul>
+<p>Some actions depend on the current application state and operating system.</p>
+<h2 id="notification-area">Notification area</h2>
+<p>The notification-area icon provides access to the widget while its main window is hidden.</p>
+<p>Use the notification-area menu to hide or show the widget. The Hide widget preference controls persistent visibility.</p>
+<p>Hiding the widget does not sign out or terminate the application.</p>
+<p>Use <strong>Exit</strong> when the application must be closed completely, particularly before uninstallation.</p>
+<p>On Linux, notification-area activation is supported within the approved Cinnamon and Xfce X11 environments. Window focus remains subject to the window manager.</p>
+<h2 id="automatic-startup">Automatic startup</h2>
+<p>Open Application settings and use <strong>Start automatically at login</strong> when available.</p>
+<p>The application uses the current user's native startup mechanism on Windows or Linux.</p>
+<p>If the startup status cannot be verified, resolve the reported problem rather than manually creating duplicate startup entries.</p>
+<h2 id="account-information">Account information</h2>
+<p>The widget displays available package usage, remaining data, renewal information and credit information.</p>
+<p>Standard and bonus credit may be shown separately when the corresponding balances are available.</p>
+<p>An asterisk next to a reported credit amount indicates that the credit breakdown is unavailable.</p>
+<p>Missing information must not be interpreted as a zero balance.</p>
+<p>Average daily usage refers to the current 30-day period. Previously retrieved information may remain visible after a failed update. Check the update status and timestamp.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Status or problem</th>
+<th>Recommended action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Offline</td>
+<td>Check the internet connection.</td>
+</tr>
+<tr>
+<td>O2 unavailable or timeout</td>
+<td>Try updating later.</td>
+</tr>
+<tr>
+<td>Number not found</td>
+<td>Check the telephone number filter.</td>
+</tr>
+<tr>
+<td>Datamanie not found</td>
+<td>Check the active package in My O2.</td>
+</tr>
+<tr>
+<td>Sign-in failed</td>
+<td>Check the email address and password.</td>
+</tr>
+<tr>
+<td>Credential store unavailable</td>
+<td>Restore access to the system credential store.</td>
+</tr>
+<tr>
+<td>Browser error</td>
+<td>Check the supported browser installation and profile access.</td>
+</tr>
+<tr>
+<td>Verification required</td>
+<td>Use the visible-browser test in Diagnostics.</td>
+</tr>
+<tr>
+<td>Access blocked</td>
+<td>Wait before attempting another update.</td>
+</tr>
+<tr>
+<td>Login rejected</td>
+<td>Check account access in My O2.</td>
+</tr>
+<tr>
+<td>Session blocked</td>
+<td>Follow the displayed recovery instructions.</td>
+</tr>
+</tbody>
+</table>
+<p>O2 may require manual verification in the browser.</p>
+<p>Use <strong>Diagnostics &gt; Test with visible browser</strong> when the application recommends this procedure.</p>
+<p>Automatic updates may be suspended after authentication protection events. Follow the displayed instructions.</p>
+<p>Do not bypass browser sandboxing, remote authentication protection or operating system credential storage.</p>
+<p>The unofficial O2 interface may change without notice.</p>
+<h2 id="uninstallation">Uninstallation</h2>
+<h3 id="windows-1">Windows</h3>
+<p>Close the widget using Exit.</p>
+<p>Uninstall Datamanie Widget through Windows installed apps or its registered uninstaller.</p>
+<p>The interactive uninstaller offers the option to retain widget settings for a future installation.</p>
+<p>Credentials, sessions and cached account data are removed regardless of that choice.</p>
+<p>If cleanup fails, close the widget and retry uninstallation.</p>
+<h3 id="linux-1">Linux</h3>
+<p>Close the widget using Exit and unlock the system keyring.</p>
+<p>Open <strong>Uninstall Datamanie Widget</strong> from the application menu, or run the following command as the current desktop user:</p>
+<pre><code>datamanie-widget --uninstall</code></pre>
+<p>The confirmation dialog offers:</p>
+<ul>
+<li>Keep settings.</li>
+<li>Remove everything.</li>
+<li>Cancel.</li>
+</ul>
+<p>Both removal choices delete stored credentials, browser sessions, cached account data and managed automatic startup.</p>
+<p>Keep settings preserves only language, theme, widget scale, refresh interval and widget visibility.</p>
+<p>After successful user-data cleanup, a system terminal opens for confirmation of package removal through APT.</p>
+<p>Administrator authorization may be required for package removal.</p>
+<p><strong>Cancelling package removal in the terminal does not restore user data that has already been deleted.</strong></p>
+<p>If cleanup fails, package removal is not started. Some user data may already have been deleted.</p>
+<p>If the keyring is locked, unlock it and retry.</p>
+<p>Direct APT removal or purging does not perform the application's user-data cleanup procedure.</p>
+<p>The graphical procedure cleans only the current user's data.</p>
+<p>Further information: Linux system requirements (in the project documentation).</p>
+<h4 id="system-dependencies">System dependencies</h4>
+<p>Uninstalling Datamanie Widget does not automatically remove system dependencies, even when complete removal is selected.</p>
+<p>Python, Qt, Chromium, Node.js and other system packages may also be used by other applications.</p>
+<p>The uninstallation mechanism therefore uses the <code>--no-auto-remove</code> option.</p>
+<p>To inspect automatically installed packages that the system no longer requires, run a simulation:</p>
+<pre><code>apt-get -s autoremove</code></pre>
+<p>This command does not remove any packages.</p>
+<p>If you have carefully reviewed the list and wish to remove the proposed packages, you may run:</p>
+<pre><code>sudo apt autoremove</code></pre>
+<p><strong>Warning:</strong> This command applies to all unnecessary automatically installed packages on the system, not only to Datamanie Widget dependencies.</p>
+<p>If you are unsure, leave the system packages installed. Removing them is not required for successful widget uninstallation.</p>
+<h2 id="logout-and-account-privacy">Logout and account privacy</h2>
+<p>Credentials are stored in the operating system credential store, not in settings.json.</p>
+<p>To log out, open the menu using the gear, select logout and confirm removal. If a refresh is in progress, wait for it to finish.</p>
+<p>Successful logout removes local credentials, session and account data. Appearance settings and other user preferences are retained. Logout does not revoke all server-side O2 sessions.</p>
+<p>If removal fails, further loading is blocked. Try logging out again.</p>
+<h2 id="diagnostics-and-data-sharing">Diagnostics and data sharing</h2>
+<p>The browser profile and cache may contain private account or session data.</p>
+<p>Do not publish credentials, cookies, HAR files, settings, browser profiles, cache or logs.</p>
+<p>Diagnostic error output is sanitized, but older logs are not automatically sanitized retroactively. Review diagnostic material and remove sensitive information before sharing it.</p>
+<p>Logs can be cleared through the widget menu. A failure may result in partial deletion. Subsequent writes may create new logs.</p>
+<p>Further information: Security policy (in the project documentation).</p>
+<footer><a href="#top">Back to top</a></footer></main></div></body></html>

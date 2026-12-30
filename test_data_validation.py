@@ -78,7 +78,7 @@ class SettingsValidationTests(unittest.TestCase):
     'Verify preference normalization and fail-closed account selectors.'
 
     def test_default_settings(self):
-        self.assertEqual(validate_settings({}, 'ok'), {'language': 'cs', 'theme': 'light', 'widget_scale': 100, 'refresh_minutes': 15, 'paused': False, 'diagnostics_enabled': False, 'welcome_seen': False, 'x': None, 'y': None, 'dashboard_ref': 'auto', 'phone': '', 'session_reset_pending': False})
+        self.assertEqual(validate_settings({}, 'ok'), {'language': 'cs', 'theme': 'light', 'widget_scale': 100, 'refresh_minutes': 15, 'paused': False, 'diagnostics_enabled': False, 'welcome_seen': False, 'hide_widget': False, 'x': None, 'y': None, 'dashboard_ref': 'auto', 'phone': '', 'session_reset_pending': False})
 
     def test_missing_settings(self):
         self.assertEqual(validate_settings({}, 'missing')['session_reset_pending'], False)
@@ -121,17 +121,17 @@ class SettingsValidationTests(unittest.TestCase):
                 self.assertEqual(validate_settings({'widget_scale': value}, 'ok')['widget_scale'], 100)
 
     def test_valid_interval(self):
-        for value in [5, 10, 15, 30, 60]:
+        for value in [15, 30, 60]:
             with self.subTest(value=value):
                 self.assertEqual(validate_settings({'refresh_minutes': value}, 'ok')['refresh_minutes'], value)
 
     def test_invalid_interval(self):
-        for value in [True, False, 15.0, '15', 0, 120, None]:
+        for value in [True, False, 15.0, '15', 0, 5, 10, 120, None]:
             with self.subTest(value=value):
                 self.assertEqual(validate_settings({'refresh_minutes': value}, 'ok')['refresh_minutes'], 15)
 
     def test_valid_boolean_preferences(self):
-        for key in ['paused', 'diagnostics_enabled', 'welcome_seen']:
+        for key in ['paused', 'diagnostics_enabled', 'welcome_seen', 'hide_widget']:
             for value in (True, False):
                 with self.subTest(key=key,value=value):
                     self.assertIs(validate_settings({key:value}, 'ok')[key], value)
@@ -205,7 +205,7 @@ class SettingsValidationTests(unittest.TestCase):
                 self.assertIs(result['session_reset_pending'], True)
 
     def test_unknown_keys_removed(self):
-        self.assertEqual(validate_settings({'password': 'dummy', 'unknown': True}, 'ok'), {'language': 'cs', 'theme': 'light', 'widget_scale': 100, 'refresh_minutes': 15, 'paused': False, 'diagnostics_enabled': False, 'welcome_seen': False, 'x': None, 'y': None, 'dashboard_ref': 'auto', 'phone': '', 'session_reset_pending': False})
+        self.assertEqual(validate_settings({'password': 'dummy', 'unknown': True}, 'ok'), {'language': 'cs', 'theme': 'light', 'widget_scale': 100, 'refresh_minutes': 15, 'paused': False, 'diagnostics_enabled': False, 'welcome_seen': False, 'hide_widget': False, 'x': None, 'y': None, 'dashboard_ref': 'auto', 'phone': '', 'session_reset_pending': False})
 
     def test_input_not_modified(self):
         data = {'theme': 'dark', 'dashboard_ref': 'invalid', 'phone': None, 'unknown': [1, 2]}
@@ -336,11 +336,11 @@ class AccountDataValidationTests(unittest.TestCase):
         self.assertEqual(validate_account_data(dict(self.record, **changes)), {})
 
     def test_valid_record(self):
-        self.assertEqual(self.accepted(), {'total_gb': 100.0, 'remaining_gb': 75.0, 'credit': 408.0, 'updated_at': '2026-12-24T12:00:00+00:00', 'dashboard_ref': 'O2PRP.TARIFF.123', 'expiry_iso': '2027-01-19T12:00:00+00:00', 'expiry': '19.01.2027'})
+        self.assertEqual(self.accepted(), {'total_gb': 100.0, 'remaining_gb': 75.0, 'credit': None, 'credit_reported': 408.0, 'credit_expiry_iso': None, 'bonus_credit': None, 'bonus_credit_expiry_iso': None, 'updated_at': '2026-12-24T12:00:00+00:00', 'dashboard_ref': 'O2PRP.TARIFF.123', 'expiry_iso': '2027-01-19T12:00:00+00:00', 'expiry': '19.01.2027'})
 
     def test_numeric_normalization(self):
         result = self.accepted()
-        for key in ['total_gb', 'remaining_gb', 'credit']:
+        for key in ['total_gb', 'remaining_gb', 'credit_reported']:
             self.assertIs(type(result[key]), float)
 
     def test_empty_allowance_remaining(self):
@@ -362,63 +362,65 @@ class AccountDataValidationTests(unittest.TestCase):
         self.assertEqual(validate_account_data({}), {})
 
     def test_missing_required_fields(self):
-        for key in ['total_gb', 'remaining_gb', 'updated_at', 'dashboard_ref']:
+        for key in ['updated_at', 'dashboard_ref']:
             with self.subTest(key=key):
                 data = dict(self.record)
                 del data[key]
                 self.assertEqual(validate_account_data(data), {})
 
     def test_zero_total(self):
-        self.rejected(total_gb=0)
+        self.assertIsNone(self.accepted(total_gb=0)['total_gb'])
 
     def test_negative_total(self):
-        self.rejected(total_gb=-100)
+        self.assertIsNone(self.accepted(total_gb=-100)['total_gb'])
 
     def test_boolean_total(self):
         for value in (True, False):
             with self.subTest(value=value):
-                self.rejected(**{'total_gb': value})
+                self.assertIsNone(self.accepted(**{'total_gb': value})['total_gb'])
 
     def test_invalid_total_types(self):
         for value in ['100', None, [], {}]:
             with self.subTest(value=value):
-                self.rejected(**{'total_gb': value})
+                self.assertIsNone(self.accepted(**{'total_gb': value})['total_gb'])
 
     def test_nonfinite_total(self):
         for value in (float('nan'), float('inf'), -float('inf')):
             with self.subTest(value=value):
-                self.rejected(**{'total_gb': value})
+                self.assertIsNone(self.accepted(**{'total_gb': value})['total_gb'])
 
     def test_overflowing_total(self):
-        self.rejected(total_gb=10**400)
+        self.assertIsNone(self.accepted(total_gb=10**400)['total_gb'])
 
     def test_maximum_finite_total(self):
         value = float.fromhex('0x1.fffffffffffffp+1023')
         self.assertEqual(self.accepted(total_gb=value,remaining_gb=value)['total_gb'], value)
 
     def test_negative_remaining(self):
-        self.rejected(remaining_gb=-1)
+        self.assertIsNone(self.accepted(remaining_gb=-1)['remaining_gb'])
 
     def test_remaining_above_total(self):
-        self.rejected(remaining_gb=100.01)
+        result = self.accepted(remaining_gb=100.01)
+        self.assertIsNone(result['total_gb'])
+        self.assertIsNone(result['remaining_gb'])
 
     def test_boolean_remaining(self):
         for value in (True, False):
             with self.subTest(value=value):
-                self.rejected(**{'remaining_gb': value})
+                self.assertIsNone(self.accepted(**{'remaining_gb': value})['remaining_gb'])
 
     def test_invalid_remaining_types(self):
         for value in ['75', None, [], {}]:
             with self.subTest(value=value):
-                self.rejected(**{'remaining_gb': value})
+                self.assertIsNone(self.accepted(**{'remaining_gb': value})['remaining_gb'])
 
     def test_nonfinite_remaining(self):
         for value in (float('nan'), float('inf'), -float('inf')):
             with self.subTest(value=value):
-                self.rejected(**{'remaining_gb': value})
+                self.assertIsNone(self.accepted(**{'remaining_gb': value})['remaining_gb'])
 
     def test_overflowing_remaining(self):
-        self.rejected(remaining_gb=10**400)
+        self.assertIsNone(self.accepted(remaining_gb=10**400)['remaining_gb'])
 
     def test_unknown_credit(self):
         self.assertIsNone(self.accepted(credit=None)['credit'])
@@ -427,25 +429,25 @@ class AccountDataValidationTests(unittest.TestCase):
         self.assertIsNone(validate_account_data(data)['credit'])
 
     def test_numeric_credit_string(self):
-        self.assertEqual(self.accepted(**{'credit': '408.50'})['credit'], 408.5)
+        self.assertEqual(self.accepted(**{'credit': '408.50'})['credit_reported'], 408.5)
 
     def test_negative_credit(self):
-        self.assertEqual(self.accepted(**{'credit': -25})['credit'], -25.0)
+        self.assertEqual(self.accepted(**{'credit': -25})['credit_reported'], -25.0)
 
     def test_boolean_credit(self):
         for value in (True, False):
             with self.subTest(value=value):
-                self.rejected(**{'credit': value})
+                self.assertIsNone(self.accepted(**{'credit': value})['credit_reported'])
 
     def test_invalid_credit_types(self):
         for value in ['', 'invalid', '1,5', [], {}]:
             with self.subTest(value=value):
-                self.rejected(**{'credit': value})
+                self.assertIsNone(self.accepted(**{'credit': value})['credit_reported'])
 
     def test_nonfinite_or_overflowing_credit(self):
         for value in (float('nan'), float('inf'), -float('inf'), 'NaN', 'Infinity', '1e999', 10**400):
             with self.subTest(value=value):
-                self.rejected(**{'credit': value})
+                self.assertIsNone(self.accepted(**{'credit': value})['credit_reported'])
 
     def test_aware_timestamp(self):
         self.assertEqual(self.accepted(**{'updated_at': '2026-12-24T12:00:00+01:00'})['updated_at'], '2026-12-24T12:00:00+01:00')
@@ -492,15 +494,34 @@ class AccountDataValidationTests(unittest.TestCase):
     def test_invalid_iso_expiry(self):
         for value in ['invalid', '2027-01-19', '2027-02-30T12:00:00', 123, True, [], {}]:
             with self.subTest(value=value):
-                self.rejected(**{'expiry_iso': value})
+                result = self.accepted(expiry_iso=value)
+                self.assertEqual(result['expiry_iso'], '')
+                self.assertEqual(result['expiry'], chr(8212))
 
     def test_invalid_legacy_expiry(self):
         for value in ['invalid', '31.02.2027', '2027-01-19', 123, True, [], {}]:
             with self.subTest(value=value):
-                self.rejected(expiry_iso=None,expiry=value)
+                result = self.accepted(expiry_iso=None, expiry=value)
+                self.assertEqual(result['expiry_iso'], '')
+                self.assertEqual(result['expiry'], chr(8212))
 
     def test_invalid_iso_never_falls_back(self):
-        self.rejected(expiry_iso='invalid',expiry='19.01.2027')
+        result = self.accepted(expiry_iso='invalid', expiry='19.01.2027')
+        self.assertEqual(result['expiry_iso'], '')
+        self.assertEqual(result['expiry'], chr(8212))
+
+    def test_no_usable_account_values(self):
+        self.rejected(total_gb=None, remaining_gb=None,
+                      credit=None, expiry_iso=None)
+
+    def test_missing_optional_allowance(self):
+        for key in ('total_gb', 'remaining_gb'):
+            with self.subTest(key=key):
+                data = dict(self.record)
+                del data[key]
+                result = validate_account_data(data)
+                self.assertTrue(result)
+                self.assertIsNone(result[key])
 
     def test_valid_reference(self):
         self.assertEqual(self.accepted(**{'dashboard_ref': 'O2PRP.TARIFF.987654'})['dashboard_ref'], 'O2PRP.TARIFF.987654')
@@ -521,7 +542,7 @@ class AccountDataValidationTests(unittest.TestCase):
 
     def test_unknown_fields_removed(self):
         result = self.accepted(password='dummy',unknown=True)
-        self.assertEqual(set(result), set(self.record) | {'expiry'})
+        self.assertEqual(set(result), set(self.record) | {'expiry', 'credit_reported', 'credit_expiry_iso', 'bonus_credit', 'bonus_credit_expiry_iso'})
 
     def test_input_not_modified(self):
         data = dict(self.record,credit='408',unknown=[1,2])
