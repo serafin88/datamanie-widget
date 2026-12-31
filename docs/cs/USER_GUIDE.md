@@ -1,7 +1,6 @@
 # Uživatelský návod
 
-Tento návod popisuje verzi 1.2.0 pro Windows a Linux Mint.
-Dostupnost balíčků ověřte v [oficiálních vydáních](https://github.com/serafin88/datamanie-widget/releases).
+Tento návod popisuje verzi 1.3.0 pro Windows a Linux Mint. Dostupnost balíčků ověřte v [oficiálních vydáních](https://github.com/serafin88/datamanie-widget/releases).
 
 ## Podporovaná prostředí
 
@@ -37,8 +36,7 @@ ještě před spuštěním instalátoru. Informační stránka
 instalátoru nenahrazuje bezpečnostní kontroly Windows
 ani neobchází bezpečnostní zásady.
 
-Pokračujte průvodcem instalací a podle potřeby nastavte
-automatické spouštění.
+Automatické spouštění nastavíte po instalaci v průvodci přímo ve widgetu.
 
 Spustitelné soubory pro Windows a instalátor vytvořené
 projektem nejsou digitálně podepsané. Ověřte kontrolní
@@ -75,7 +73,36 @@ automatické spouštění.
 
 ## První spuštění a nastavení účtu
 
-Spusťte Datamanie Widget z nabídky aplikací.
+### Důležité upozornění
+
+Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.
+
+### První nastavení widgetu
+
+Po čisté instalaci spusťte widget z nabídky aplikací. Průvodce se otevře automaticky při ručním spuštění.
+
+1. Vyberte jazyk, vzhled, velikost (50–200 %) a interval aktualizace (15, 30 nebo 60 minut). Výchozí velikost je 100 %, interval 15 minut a vzhled světlý.
+2. Podle potřeby zapněte automatické spouštění po přihlášení nebo skrytí widgetu při spuštění. Obě volby jsou při čisté instalaci vypnuté. Skrytí vyžaduje funkční oznamovací oblast a nastavený účet. Předchozí pozici lze zachovat jen tehdy, pokud existuje.
+3. Klikněte na **Pokračovat**, přečtěte si upozornění a zvolte **Uložit nastavení**. Tlačítko **Zpět** umožňuje úpravy. Změny se uloží až potvrzením.
+4. Pokud nemáte nastavené přihlášení, samostatný dialog nabídne jeho nastavení nebo volbu **Později**. Přihlášení není podmínkou uložení předvoleb.
+
+Při zrušení čistého prvního nastavení se aplikace ukončí bez uložení předvoleb; při dalším ručním spuštění se průvodce otevře znovu.
+
+### Aktualizace a přeinstalace
+
+Po instalaci, aktualizaci nebo přeinstalaci stejné verze se při ručním spuštění s platným existujícím nastavením nabídne **Použít stávající nastavení** (výchozí volba) nebo **Nastavit widget znovu**. Druhá volba načte výchozí předvolby, nikoliv nový účet. Obě umožňují předvolby upravit před uložením. Připojený účet a přihlašovací údaje zůstávají nezměněny.
+
+Zrušení ponechá stávající předvolby; nedokončené nastavení po instalaci se nabídne při dalším ručním spuštění. Pokud widget spustil autostart, průvodce se neotevře automaticky. Použijte **Nastavení aplikace → Dokončit nastavení…**. Po dokončení se průvodce při běžném spuštění neopakuje.
+
+Opakované ruční spuštění již běžícího widgetu zobrazí upozornění místo otevření další instance. Opakované automatické spuštění skončí bez upozornění. Demo režim má samostatnou ochranu proti souběžnému spuštění.
+
+### Opětovné spuštění průvodce
+
+Předvolby můžete kdykoliv upravit přes **Nastavení aplikace → Průvodce nastavením…**. Zrušení běžné ruční úpravy nevyvolá nový průvodce při dalším spuštění. V demo režimu průvodce není dostupný.
+
+Pokud je relace účtu blokována, nejprve postupujte podle pokynů k obnově. Pokud probíhá aktualizace, průvodce počká na dokončení načítání. Nelze-li ověřit automatické spouštění, jeho volba není dostupná. Při neúspěšné změně spouštění může aplikace nabídnout uložení pouze ostatních předvoleb. Pokud ohlásí částečnou změnu, před opakováním ověřte uložené nastavení i skutečnou registraci automatického spouštění.
+
+### Nastavení účtu
 
 Otevřete menu ozubeným kolem a vyberte:
 
@@ -95,17 +122,13 @@ Položkou **Znovu vyhledat Datamanii** zopakujete vyhledání služby.
 
 Před změnou nastavení účtu počkejte na dokončení načítání.
 
-### Důležité upozornění
-
-Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.
-
-### Opětovné spuštění průvodce
-
-V nabídce Nastavení aplikace vyberte Průvodce nastavením…. Průvodce lze spustit znovu bez obnovení výchozího nastavení. Pokud nechcete pokračovat k nastavení účtu, zvolte Ne. Tato funkce není dostupná v demo režimu.
-
 ### Integrovaná nápověda
 
 Položka Nápověda v nabídce widgetu otevře místní uživatelský návod ve výchozím webovém prohlížeči podle jazyka aplikace. Návod lze číst bez připojení k internetu a je dostupný také v demo režimu.
+
+### Demo režim
+
+Pro vyzkoušení bez účtu spusťte v terminálu Linuxu `datamanie-widget --demo`, nebo ve Windows spusťte `.\DatamanieWidget.exe --demo` z instalační složky. Demo používá ukázkové údaje a dočasný profil oddělený od skutečného účtu. Neprovádí síťové požadavky na účet.
 
 ## Ovládání widgetu
 
@@ -218,8 +241,7 @@ odinstalačního programu.
 Interaktivní odinstalátor nabízí možnost zachovat
 nastavení widgetu pro případnou další instalaci.
 
-Přihlašovací údaje, relace a uložená data účtu jsou
-odstraněny bez ohledu na tuto volbu.
+Obě volby odstraní místní přihlašovací údaje, relace, uložená data účtu a spravovanou registraci automatického spouštění. Zachovat lze jazyk, motiv, velikost, interval aktualizací, viditelnost, platnou pozici a ověřené doporučení automatického spouštění. Registrace se odstraní; průvodce může doporučení nabídnout po přeinstalaci.
 
 Pokud čištění selže, ukončete widget a odinstalaci zopakujte.
 
@@ -244,8 +266,7 @@ Obě možnosti odstranění smažou uložené přihlašovací údaje,
 relace prohlížeče, uložená data účtu a spravovanou
 registraci automatického spouštění.
 
-Při zachování nastavení zůstane pouze jazyk, motiv,
-velikost widgetu, interval aktualizací a viditelnost widgetu.
+Kromě jazyka, motivu, velikosti, intervalu aktualizací a viditelnosti lze zachovat také platnou pozici a ověřenou volbu automatického spuštění. Odinstalace registraci odstraní. Po přeinstalaci ji můžete znovu povolit při ukládání předvoleb.
 
 Po úspěšném vyčištění uživatelských dat se otevře
 systémový terminál pro potvrzení odstranění balíčku přes APT.

@@ -97,6 +97,15 @@ class LinuxUninstallTests(unittest.TestCase):
             )
         )
 
+        self.registration = self.stack.enter_context(
+            patch.object(app, "setup_registration", return_value=("owned",))
+        )
+        def change(previous, enabled):
+            self.startup(enabled)
+            self.registration.return_value = ()
+            return ()
+        self.stack.enter_context(patch.object(app, "change_registration", side_effect=change))
+
         self.runtime_lock = (
             self.runtime / "datamanie-widget.instance.lock"
         )
@@ -156,7 +165,7 @@ class LinuxUninstallTests(unittest.TestCase):
         self.assertTrue(self.runtime_lock.is_file())
         self.assertEqual(self.runtime_lock.stat().st_size, 0)
 
-    # Require exactly the five permitted general preferences
+    # Require only permitted general preferences and startup recommendation
     # and no residual account artifacts.
     def test_keep_preferences(self):
         self.assertEqual(self.app.uninstall_cleanup(True), 0)
@@ -165,7 +174,7 @@ class LinuxUninstallTests(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(self.config.read_text(encoding="utf-8")),
-            self.preferences,
+            dict(self.preferences, retained_autostart=True),
         )
 
     # Check the persistent barrier at mocked operation boundaries
@@ -314,7 +323,7 @@ class LinuxUninstallTests(unittest.TestCase):
             json.loads(
                 self.config.read_text(encoding="utf-8")
             ),
-            self.preferences,
+            dict(self.preferences, retained_autostart=True),
         )
         self.clear.assert_called_once_with()
         self.state.assert_called_once_with()

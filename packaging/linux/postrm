@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+# Keep the marker on remove; purge deletes only package-owned state.
+if [ "$1" = purge ]; then
+    root=/var/lib/datamanie-widget
+    if [ -L "$root" ]; then
+        exit 1
+    fi
+    if [ -d "$root" ]; then
+        rm -f -- "$root/install-id"
+        rmdir -- "$root" 2>/dev/null || true
+    fi
+fi

@@ -1,22 +1,32 @@
 # Datamanie Widget — Development Roadmap
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Release strategy
 
 - 1.1.0: first public bilingual Windows release.
 - 1.1.1: previous public Windows release.
-- 1.2.0: selected for public distribution on 2026-12-30.
-- 1.3.0: planned subsequent feature development.
+- 1.2.0: published on 2026-12-30.
+- 1.3.0: feature freeze; controlled Windows and Linux builds and scoped practical acceptance completed.
 
 Blocks A–C closed with technical acceptance. The external Block C closure
 record supersedes pending closure language in the original snapshot.
 The maintainer selected 1.2.0 despite the incomplete independent audit.
 This decision supersedes the version plan in the original audit mandate.
 
-Publication requires separate maintainer authorization.
+Version 1.2.0 publication was authorized and completed. Future publication requires separate maintainer authorization.
 
-**Release status: HOLD.**
+**1.3.0:** accepted artifacts prepared for release; publication requires separate authorization. The official releases page is authoritative for publication. Active feature development is planned to end after publication and verification.
+
+### Current 1.3.0 development checkpoint
+
+| Feature | Current status |
+|---|---|
+| INSTANCE-01 | Source implementation and targeted Linux/Windows instance checks completed with documented limitations; Windows development installer and login startup accepted; final scoped packaged acceptance passed |
+| DEMO-01 | Implemented; Windows targeted regression and visual acceptance passed; Linux final source regression passed; maintainer confirmed packaged demo on Xfce; detailed visual regression not repeated |
+| SETUP-01 | Unified wizard implemented in source. Windows development installer acceptance passed; final Windows build and scoped Linux native acceptance passed |
+
+See [current test evidence](TEST_REPORT.md) for acceptance scope and limitations.
 
 ## Supported platform scope
 
@@ -74,7 +84,7 @@ Existing security boundaries remain mandatory.
 | Targeted Linux revalidation | CLOSED / PASS |
 | Independent audit | INCOMPLETE |
 | Audit remediation | Not initiated |
-| Public release | HOLD |
+| Public release (1.2.0) | PUBLISHED |
 
 Stage closure applies to its recorded scope and evidence.
 Historical limitations and residual risks remain applicable.
@@ -242,80 +252,28 @@ are explicit audit subjects.
 The authoritative audit scope and acceptance criteria are
 defined in [AUDIT_SCOPE_1.2.0.md](AUDIT_SCOPE_1.2.0.md).
 
-## Planned feature development — 1.3.0
+## Implemented feature contracts — 1.3.0
 
-These requirements belong to subsequent feature development,
-after the planned 1.2.0 release.
-
-They do not authorize production changes within the current
-1.2.x development and audit scope.
+These requirements were defined for 1.3.0 development after the published 1.2.0 release. Historical 1.2.0 acceptance records remain unchanged.
 
 The supported platform matrix and existing security invariants
 remain unchanged unless separately reviewed and approved.
 
-### SETUP-01.A — Existing Settings Recovery
+### SETUP-01 — Setup and preference recovery
 
-Status: PLANNED — maintainer-approved functional requirements.
+The 1.3.0 wizard combines the former A and B tasks. Upgrades and
+same-version reinstalls follow the same rule. A new installation event
+and an existing valid profile offer a choice at manual launch.
+Keeping current preferences is preselected. The menu also provides
+access when automatic startup runs first. Saving acknowledges the
+event for this user. Cancellation leaves it pending.
 
-Provide a consistent first-run recovery workflow on Windows
-and Linux when retained settings are detected after reinstall.
-
-Requirements:
-
-- Offer retention of existing preferences or restoration of
-  default preferences through the application setup wizard.
-- Select retention as the default option.
-- Do not display this recovery choice during ordinary startup
-  or a normal application upgrade.
-- Use the ordinary setup workflow after a clean installation
-  or complete removal of the application profile.
-- Extend retained preferences to include widget position and
-  the automatic startup preference.
-- Validate the retained widget position against the currently
-  available displays and usable desktop geometry.
-- Remove actual operating system autostart registration during
-  uninstallation regardless of preference retention.
-- Restore autostart registration after reinstall only when
-  the retained preference is accepted.
-- Keep preference recovery separate from credential recovery.
-- Do not retain account credentials, browser sessions or
-  cached account data through the uninstall workflow.
-- Preserve existing preferences if recovery is cancelled.
-- Do not require elevated privileges for preference recovery.
-
-The implementation must establish a reliable distinction
-between ordinary upgrades and reinstalls with retained settings.
-
-Exact persistence markers, migration rules and transactional
-behavior require architectural review before implementation.
-
-The current 1.2.0 Linux uninstall preference allowlist
-remains unchanged.
-
-### SETUP-01.B — Setup Wizard Reentry
-
-Status: PARTIALLY IMPLEMENTED IN 1.2.0.
-
-Manual reentry into the existing setup guide is implemented and source-tested. The complete settings recovery workflow and remaining wizard requirements stay planned for 1.3.0.
-
-Provide an option in application settings to run the setup
-wizard again.
-
-Proposed implementation requirements:
-
-- Provide Czech and English labels.
-- Initialize the wizard using current preferences.
-- Apply changes only through an accepted completion path.
-- Preserve existing preferences when cancelled.
-- Do not automatically delete account credentials or reset
-  browser sessions merely because the wizard was opened.
-
-The final user interface and state transition contract
-require review before implementation.
+See [acceptance scenarios](TEST_CONTRACTS.md) and [limitations](KNOWN_ISSUES.md).
 
 ### HELP-01 — Integrated User Help
 
 Status: IMPLEMENTED IN 1.2.0 — Windows and Linux packaged acceptance PASS.
+The 1.3.0 help updates require final packaged acceptance.
 
 The requirements below are retained for traceability. Local Czech and English HTML assets are included in both packaging definitions. The Windows pre-installer gate checks their exact paths and source SHA-256 identity.
 
@@ -352,33 +310,24 @@ Proposed implementation:
 The existing detailed repository documentation remains
 separate from the concise installed user manual.
 
-Final format, menu placement and integration details
-require review before implementation.
+The format, menu placement and integration requirements above are historical;
+implementation and 1.2.0 packaged acceptance are recorded in Block C.
 
 ### INSTANCE-01 — Duplicate Instance Notification
 
-Status: PLANNED — maintainer-requested feature.
+Status: IMPLEMENTED IN SOURCE / WINDOWS AND LINUX DEVELOPMENT ACCEPTANCE WITH NOTES.
 
-Inform the user when a manual launch is rejected because
-another application instance is already running.
+Manual duplicates show a Czech or English information dialog and exit 0;
+explicit `--autostart` duplicates exit 0 silently. Busy handoff exits 2.
+The existing widget is not activated or modified by the duplicate path.
+Live and demo scopes are independent; Linux uses separate runtime locks.
+Exact legacy managed autostart entries can migrate to the new command.
 
-Proposed English message:
-
-    The application is already running.
-    You can find it in the notification area.
-
-Proposed Czech message:
-
-    Aplikace je již spuštěna.
-    Najdete ji v oznamovací oblasti hlavního panelu.
-
-Preserve the existing single-instance protection mechanism.
-
-The proposed notification should not interrupt automatic
-startup or unattended launch workflows.
-
-Notification delivery, launch-context detection and
-platform-specific behavior require architectural review.
+Linux regression: 1461/1461 plus 5/5 standalone scripts; isolated migration
+6/6. Windows development acceptance includes mutex checks (8/8) and silent
+automatic duplicate startup. Final 1.3.0 scoped packaged acceptance passed;
+synthetic startup checks do not establish login-triggered acceptance.
+See [test report](TEST_REPORT.md) and [known limitations](KNOWN_ISSUES.md).
 
 ### Future development acceptance
 
@@ -389,7 +338,7 @@ and practical acceptance on the supported platform matrix.
 No feature in this section is implemented or accepted merely
 because it is recorded in the roadmap.
 
-Version 1.3.0 remains planned. No publication is authorized.
+Version 1.3.0 is feature-frozen. The publication decision is tracked in the release strategy above.
 
 ## Block B - Windows acceptance at closure
 

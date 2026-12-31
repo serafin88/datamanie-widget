@@ -12,13 +12,13 @@ Unofficial desktop widget for Czech O2 Datamanie 100 GB / 30 days. Email/passwor
 ## Download and installation
 
 Use the [official releases](https://github.com/serafin88/datamanie-widget/releases)
-for version 1.2.0. Before installing, compare the SHA-256 digest with the published
-checksum for the same version and platform.
+for version 1.3.0. If that release is not listed, it is not publicly available.
+Before installing, compare the SHA-256 digest with the published checksum for the same version and platform.
 
-- **Linux Mint 27 amd64** — for Cinnamon or Xfce on X11, download `datamanie-widget_1.2.0_amd64.deb`.
-  From the download directory run `sudo apt install ./datamanie-widget_1.2.0_amd64.deb`.
+- **Linux Mint 27 amd64** — for Cinnamon or Xfce on X11, download `datamanie-widget_1.3.0_amd64.deb`.
+  From the download directory run `sudo apt install ./datamanie-widget_1.3.0_amd64.deb`.
   See [requirements and installation](docs/en/USER_GUIDE.md#linux).
-- **Windows x64** — run `DatamanieWidget-Setup-1.2.0.exe`.
+- **Windows x64** — run `DatamanieWidget-Setup-1.3.0.exe`.
 
 ### Windows
 
@@ -36,9 +36,9 @@ The installer checks for the browser executable, not its health or ability to la
 
 Enter your O2 credentials from the widget's settings menu.
 
-## Version 1.2.0
+## Version 1.3.0
 
-The maintainer selected 1.2.0 for release. See [publication status](docs/ROADMAP.md#release-strategy).
+Version 1.3.0 is feature-frozen. See [recorded acceptance](docs/FINAL_ACCEPTANCE.md) and the [official releases](https://github.com/serafin88/datamanie-widget/releases) for availability.
 
 The approved target platforms are:
 
@@ -49,7 +49,14 @@ The approved target platforms are:
 | Linux Mint 27 | amd64 | Cinnamon X11 |
 | Linux Mint 27 | amd64 | Xfce X11 |
 
-Development improvements include:
+New in 1.3.0:
+
+- Initial setup guide and retain/reset choices after installation.
+- Updated isolated demo mode with synthetic account data (run the installed widget with `--demo`; see the user guide).
+- Single-instance handling and improved startup registration migration.
+- Consistent application icons and updated bilingual help.
+
+Earlier development improvements include:
 
 - Notification-area integration.
 - Improved automatic startup and uninstallation.
@@ -58,7 +65,7 @@ Development improvements include:
 - Improved authentication and credential lifecycle handling.
 - Native Linux DEB packaging.
 
-The Windows installer and Linux DEB passed the applicable [technical checks](docs/BLOCK_C_ACCEPTANCE.md)
+The previous 1.2.0 Windows installer and Linux DEB passed the applicable [technical checks](docs/BLOCK_C_ACCEPTANCE.md)
 across the four supported environments. The independent security and
 project transferability audit ended incomplete.
 

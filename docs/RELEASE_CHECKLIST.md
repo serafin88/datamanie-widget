@@ -1,5 +1,22 @@
 # Release checklist
 
+## Version 1.3.0 — current preparation
+
+- [x] Coordinate application, installer and manifest version declarations.
+- [x] Windows source regression after PlainText correction (1,239 passed, 284 skipped).
+- [x] Five Windows standalone regression scripts.
+- [x] Consolidated documentation and source-comment review (C.6, L.3 and release documentation).
+- [ ] Verify the final HOST source inventory and privacy review against the release candidate.
+- [x] Controlled Windows release build and scoped packaged acceptance.
+- [x] Native Linux regression, DEB build and scoped packaged acceptance.
+- [x] Verify final artifact hashes (REL-01.A).
+- [ ] Verify Windows build manifest and Linux packaged source binding.
+- [ ] Prepare the exact release assets and Qt/PySide corresponding-source references.
+- [ ] Separate maintainer authorization, Git commit/tag binding and publication.
+- [ ] Verify public release and preserve handover/evidence before local cleanup.
+
+The 1.2.0 records below are historical; that release was published on 2026-12-30.
+
 ## Release candidate 1.2.0 — 2026-12-30
 
 The maintainer selected 1.2.0 for public distribution. Publication remains on HOLD

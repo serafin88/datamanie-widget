@@ -1,5 +1,58 @@
 # Architecture
 
+Version 1.2.0 was published on 2026-12-30. Version 1.3.0 is feature-frozen; consult the official releases page for publication status. Earlier release HOLD statements below describe historical snapshots.
+
+## SETUP-01 — 1.3.0 development
+
+After acquiring the instance lock, manual startup checks session eligibility
+before opening the wizard. Recovery takes precedence. Demo, handoff and
+autostart bypass the startup wizard. Menu requests wait for worker completion.
+
+Windows records a fresh InstallId in HKCU at post-install. Linux postinst
+replaces /var/lib/datamanie-widget/install-id on configure. Purge removes it.
+Each profile acknowledges a valid event in setup_install_id on save.
+An installation ID never grants access to an account.
+
+The dialog edits a draft. The commit checks the profile bytes, account
+status, event and managed startup entry again before replacing settings.
+The OS registration changes first. Rollback requires the original profile
+to remain unchanged. The two writes are not atomic together. A partial
+change requires inspection of both resources. Sign-in is a separate step.
+
+Retain-settings cleanup preserves only language, theme, scale, interval,
+visibility, a complete validated position and a verified startup
+recommendation. Both cleanup choices remove account data and the managed
+registration. On reinstall, a known absent registration allows the retained
+recommendation to be offered; an unknown state never means disabled. A
+successful setup save consumes the recommendation. The historical 1.2.0
+retention and setup descriptions below are superseded in this respect.
+
+Window icons use the bundled DatamanieWidget.ico. The common message-box
+helper sets the window icon independently of the severity symbol. The
+standalone setup dialog sets its own icon; duplicate notification does not
+require a profile or main widget.
+
+## INSTANCE-01 — 1.3.0 development
+
+Windows uses separate session-local mutexes for live and demo. Linux uses
+separate per-user runtime flock files (`datamanie-widget.instance.lock` and
+`datamanie-widget.demo.instance.lock`) followed by the corresponding profile
+lock. Demo profiles remain temporary. Busy locks do not authorize profile
+access or a second widget. Lock files are not unlinked during ownership.
+
+Manual duplicate notification uses Qt system locale (Czech, otherwise English),
+not saved profile preferences. Linux skips notification for privileged or
+headless launches. Notification exceptions are suppressed; manual and automatic
+busy launches return 0, busy handoff returns 2. Lock failures remain distinct.
+
+New automatic startup registrations include `--autostart`; legacy commands
+remain recognized. Linux migration runs only after successful live GUI lock
+acquisition and only for exact legacy content. Missing entries remain absent;
+modified entries are preserved, unsafe or foreign entries rejected. Migration
+failure does not prevent normal startup. Windows installer checks the prior
+managed registration before changing it. Filesystem exchange and registry
+checks are not atomic compare-and-swap transactions; see known limitations.
+
 ## Architecture — 1.2.0
 
 Datamanie Widget uses one shared source tree with platform-specific

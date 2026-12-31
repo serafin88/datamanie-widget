@@ -1,7 +1,8 @@
 """Native Linux single-instance locking.
 
 Live instances acquire the runtime lock before the legacy profile lock.
-Demo instances use only their isolated temporary profile lock.
+Demo instances acquire a separate runtime lock before their
+isolated temporary profile lock.
 
 Lock files must not be unlinked while they protect an active operation.
 The runtime lock remains outside the removable account profile.
@@ -205,15 +206,18 @@ def acquire_linux_instance(root, demo=False):
         # Acquire the external lock first so a competing live instance
         # cannot recreate the account profile during its removal.
         # The runtime lock file must survive profile deletion.
-        if not demo:
-            fd = _acquire_lock(
-                _runtime_directory(),
-                "datamanie-widget.instance.lock",
-                runtime=True,
-            )
-            if fd is None:
-                return None
-            descriptors.append(fd)
+        runtime_name = (
+            "datamanie-widget.demo.instance.lock"
+            if demo else "datamanie-widget.instance.lock"
+        )
+        fd = _acquire_lock(
+            _runtime_directory(),
+            runtime_name,
+            runtime=True,
+        )
+        if fd is None:
+            return None
+        descriptors.append(fd)
 
         # Reject existing symbolic-link ancestors before mkdir.
         # This remains a pathname check, not a race-free traversal.

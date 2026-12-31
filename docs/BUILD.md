@@ -1,12 +1,44 @@
 # Build documentation
 
-## Build reference — 1.2.0
+## Build reference — 1.3.0
 
 This section documents the current native Linux build.
 The Windows build instructions and historical audit records
 are preserved below.
 
-Version 1.2.0 is the release candidate. See [release status](ROADMAP.md#release-strategy).
+Version 1.3.0 is the release candidate; the historical 1.2.0 hashes below identify only the previous release. See [release status](ROADMAP.md#release-strategy).
+
+For 1.3.0 run the complete Windows controlled build before native Linux
+acceptance. Use a fresh short physical source path (not just a substituted
+drive), verified source snapshot and a new external virtual environment.
+The pre-build gate creates release-source-inputs.json exclusively inside that
+environment. Do not reuse it, delete the existing evidence or run a standalone
+post-installer gate as evidence of all earlier stages. The final installer must
+carry version 1.3.0 and match its newly generated build manifest.
+
+## Accepted 1.3.0 artifacts and source inputs
+
+The following values identify accepted build outputs, not a promise of
+bit-identical rebuilds.
+
+| Artifact / evidence | SHA-256 |
+|---|---|
+| DatamanieWidget-Setup-1.3.0.exe (53,437,407 bytes) | `cc57fc5763f85563323a038c4cdbea93f85a5a45ca38ef131ebc13a56ab19e42` |
+| Windows build-manifest.json | `caa5c2504c12572bfacff52eb8eec4a0d42fbb80c19ca03d1cc155a3d92e7117` |
+| datamanie-widget_1.3.0_amd64.deb (2,418,912 bytes) | `4667f6c339fe86cfcea99c69c344c1ef960f11a43d90a56a7d4d86055ca68641` |
+| Windows source archive C7E (679 files) | `cba2ca9a17b845fa702e1aa8180633b76b09fa454fcd1c11ee52abf6eb2f6771` |
+| Linux source archive final-audit (679 files) | `e67be57330fee1ee019c8bdf2ca52a5cd0e8e48be39a33ed0946f655a798126b` |
+
+Windows C.7.E used the controlled workflow and verified Inno Setup 6.7.3.
+Linux L.6 used SOURCE_DATE_EPOCH=1798755151, the pinned private Playwright
+payload (240 manifest entries) and the dedicated build environment. The
+source archives were compared file-by-file: the Linux archive differs from
+the Windows archive only in BUILD.md, DISTRIBUTION_POLICY.md,
+SYSTEM_REQUIREMENTS.md and the Linux manual page. Subsequent release
+documentation edits do not change executable code, help or packaging scripts.
+The published source tree is not claimed to be byte-identical to either
+build snapshot; preserve both exact build inventories and the final Git tree.
+The installed documentation therefore reflects its respective build snapshot.
 
 ## Native Linux build
 
@@ -26,10 +58,10 @@ alternative package formats are outside the approved scope.
 Build as a normal user, never as root. Use a fresh source
 snapshot and a dedicated external build workspace.
 
-The reference build tools include:
+The reference system tools include:
 
 - System Python 3.14.4.
-- System PySide6 and Qt 6.10.2.
+- System PySide6 and Qt 6.10.2. The accepted 1.3.0 build used a dedicated Python 3.14.4 virtual environment with PySide6 6.12.1.
 - dpkg-deb 1.23.7.
 - Standard Linux filesystem and checksum utilities.
 
@@ -175,7 +207,7 @@ Create an empty external output directory and run:
     /usr/bin/python3 -E -s -B packaging/linux/build_deb.py \
         --payload /absolute/path/to/workspace/payload \
         --output-dir /absolute/path/to/workspace/build-1 \
-        --version 1.2.0 \
+        --version 1.3.0 \
         --source-date-epoch 1798502400
 
 The reference epoch corresponds to 2026-12-29 00:00:00 UTC.
@@ -190,7 +222,7 @@ or publish a release.
 
 The expected output filename is:
 
-    datamanie-widget_1.2.0_amd64.deb
+    datamanie-widget_1.3.0_amd64.deb
 
 The Block C candidate is `datamanie-widget_1.2.0_amd64.deb` (2,407,880 bytes,
 289 regular files). SHA-256:
@@ -211,9 +243,9 @@ from modified documentation or source snapshots.
 
 Inspect the resulting package before installation:
 
-    dpkg-deb --info datamanie-widget_1.2.0_amd64.deb
-    dpkg-deb --contents datamanie-widget_1.2.0_amd64.deb
-    sha256sum datamanie-widget_1.2.0_amd64.deb
+    dpkg-deb --info datamanie-widget_1.3.0_amd64.deb
+    dpkg-deb --contents datamanie-widget_1.3.0_amd64.deb
+    sha256sum datamanie-widget_1.3.0_amd64.deb
 
 Extract the package into a new temporary directory for
 independent verification.
@@ -226,7 +258,10 @@ The Block C package contains 289 regular files. The earlier build contained 287.
 
 The private Playwright payload must not contain the bundled
 Node.js executable. The native package must not contain
-regression tooling or privileged maintainer scripts.
+regression tooling in its installed data archive. The control archive
+contains the executable postinst and postrm maintainer scripts.
+They manage only the system installation marker; they do not
+start the GUI or clean user profiles.
 
 See:
 

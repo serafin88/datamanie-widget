@@ -1142,6 +1142,12 @@ class UninstallCleanupTests(unittest.TestCase):
         self.release = Mock()
         self.lock = self.start_patch('acquire_single_instance', return_value=self.release)
         self.startup = self.start_patch('set_windows_startup')
+        self.registration = self.start_patch('setup_registration', return_value=('owned',))
+        def change(previous, enabled):
+            self.startup(enabled)
+            self.registration.return_value = ()
+            return ()
+        self.start_patch('change_registration', side_effect=change)
         self.clear = self.start_patch('clear_credentials')
         self.credentials = self.start_patch('credential_state', return_value='missing')
         self.start_patch('initial_language', return_value='cs')
@@ -1180,10 +1186,38 @@ class UninstallCleanupTests(unittest.TestCase):
         saved, status = app.read_json_object(self.config)
         self.assertEqual(status, 'ok')
         self.assertEqual(
-            saved, dict(self.preferences, hide_widget=False)
+            saved, dict(self.preferences, hide_widget=False, retained_autostart=True)
         )
         self.assertEqual(list(self.root.iterdir()), [self.config])
         self.release.assert_called_once()
+
+    def test_retained_position_and_retry(self):
+        app.write_json(self.config, dict(self.original, x=-100, y=200))
+        self.clear.side_effect = RuntimeError('synthetic')
+        self.assertEqual(self.cleanup(True), 1)
+        self.clear.side_effect = None
+        self.assertEqual(self.cleanup(True), 0)
+        saved, status = app.read_json_object(self.config)
+        self.assertEqual(status, 'ok')
+        self.assertEqual(saved, dict(self.preferences, hide_widget=False,
+                                     x=-100, y=200, retained_autostart=True))
+        self.startup.assert_called_once_with(False)
+
+    def test_unknown_registration_blocks_cleanup(self):
+        self.registration.return_value = None
+        self.assertEqual(self.cleanup(True), 1)
+        self.check_barrier()
+        self.clear.assert_not_called()
+        self.startup.assert_not_called()
+
+    def test_disabled_registration_and_invalid_position(self):
+        self.registration.return_value = ()
+        app.write_json(self.config, dict(self.original, x=100, y=True))
+        self.assertEqual(self.cleanup(True), 0)
+        saved, status = app.read_json_object(self.config)
+        self.assertEqual(saved, dict(self.preferences, hide_widget=False,
+                                     retained_autostart=False))
+        self.startup.assert_not_called()
 
     def test_invalid_configuration_cleanup(self):
         self.config.write_bytes(b'{invalid')

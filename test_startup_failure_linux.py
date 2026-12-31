@@ -22,9 +22,14 @@ class StartupFailureTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
 
         self.args = SimpleNamespace(
+            autostart=False,
             demo=False,
             visible_browser=False,
             handoff_from=None,
+        )
+
+        self.migrate = self.stack.enter_context(
+            patch("startup_linux.migrate_linux_startup")
         )
 
         self.stderr = io.StringIO()
@@ -277,6 +282,7 @@ class StartupFailureTests(unittest.TestCase):
 
     # A busy instance is not an initialization failure.
     def test_13_existing_instance(self):
+        self.args.autostart = True
         self.acquire.return_value = None
 
         self.assertEqual(app.run_gui(self.args), 0)
@@ -287,6 +293,80 @@ class StartupFailureTests(unittest.TestCase):
         self.assertEqual(self.stderr.getvalue(), "")
         self.assertEqual(self.stdout.getvalue(), "")
         self.assert_no_profile_access()
+
+    def test_duplicate_localized_without_profile(self):
+        import translations
+        self.addCleanup(app.set_language, translations._language)
+        self.acquire.return_value = None
+        for locale, demo, message in (
+            ('cs_CZ', False, 'Aplikace je již spuštěna.\nNajdete ji v oznamovací oblasti hlavního panelu.'),
+            ('en_GB', True, 'The application is already running.\nYou can find it in the notification area.'),
+        ):
+            self.args.demo = demo
+            with self.subTest(locale=locale), patch.object(app, 'QLocale') as loc, \
+                    patch.object(app, 'show_information') as show:
+                loc.system.return_value.name.return_value = locale
+                self.assertEqual(app.run_gui(self.args), 0)
+                show.assert_called_once_with(None, app.APP_NAME, message)
+        self.assertEqual(self.qt.call_count, 2)
+        self.widget.assert_not_called()
+        self.migrate.assert_not_called()
+        self.assert_no_profile_access()
+
+    def test_duplicate_dialog_failure(self):
+        import translations
+        self.addCleanup(app.set_language, translations._language)
+        self.acquire.return_value = None
+        self.qt.instance.return_value = Mock()
+        with patch.object(app, 'show_information', side_effect=RuntimeError('secret')) as show:
+            self.assertEqual(app.run_gui(self.args), 0)
+            show.assert_called_once()
+        self.qt.assert_not_called()
+        self.widget.assert_not_called()
+        self.assertEqual(self.stderr.getvalue(), '')
+        self.assert_no_profile_access()
+
+    def test_duplicate_autostart_silent(self):
+        self.args.autostart = True
+        self.acquire.return_value = None
+        with patch.object(app, '_notify_existing_instance') as notify:
+            self.assertEqual(app.run_gui(self.args), 0)
+            notify.assert_not_called()
+        self.migrate.assert_not_called()
+        self.assert_no_profile_access()
+
+    def test_duplicate_headless_or_privileged(self):
+        with patch.dict(os.environ, {'DISPLAY': '', 'WAYLAND_DISPLAY': ''}):
+            app._notify_existing_instance()
+        with patch.object(app.os, 'getuid', return_value=0):
+            app._notify_existing_instance()
+        with patch.object(app.os, 'geteuid', return_value=2000):
+            app._notify_existing_instance()
+        self.qt.instance.assert_not_called()
+        self.assert_no_profile_access()
+
+    def test_migration_and_diagnostic_failure_do_not_abort_startup(self):
+        self.stack.enter_context(patch.object(app, "startup_setup", return_value=(False, False, False)))
+        release = Mock()
+        self.acquire.return_value = release
+        self.migrate.side_effect = OSError('secret')
+        self.widget.return_value.blocked = False
+        self.widget.return_value.configured = True
+        self.qt.return_value.exec.return_value = 0
+        with patch.object(app, 'startup_supported', return_value=True), \
+                patch.object(sys.stderr, 'write', side_effect=OSError):
+            self.assertEqual(app.run_gui(self.args), 0)
+        self.migrate.assert_called_once_with()
+        release.assert_called_once_with()
+        self.assert_no_profile_access()
+
+    def test_manual_duplicate_notification(self):
+        self.acquire.return_value = None
+        with patch.object(app, "_notify_existing_instance") as notify:
+            self.assertEqual(app.run_gui(self.args), 0)
+            notify.assert_called_once_with(False)
+        self.migrate.assert_not_called()
+        self.widget.assert_not_called()
 
     def test_14_busy_handoff(self):
         self.args.handoff_from = 12345
@@ -334,6 +414,8 @@ class StartupFailureTests(unittest.TestCase):
 
     # Successful initialization retains the normal GUI lifecycle.
     def test_17_successful_startup(self):
+        self.stack.enter_context(patch.object(app, "startup_setup", return_value=(False, False, False)))
+        self.stack.enter_context(patch.object(app, "startup_supported", return_value=True))
         release = Mock()
         self.acquire.return_value = release
 
@@ -346,6 +428,7 @@ class StartupFailureTests(unittest.TestCase):
         self.assertEqual(app.run_gui(self.args), 0)
 
         self.widget.assert_called_once_with(False, False)
+        self.migrate.assert_called_once_with()
         widget._restore_tray_visibility.assert_called_once_with()
         self.qt.return_value.exec.assert_called_once_with()
         release.assert_called_once_with()
@@ -354,6 +437,7 @@ class StartupFailureTests(unittest.TestCase):
         self.assert_no_profile_access()
 
     def test_18_gui_failure_releases_instance(self):
+        self.stack.enter_context(patch.object(app, "startup_setup", return_value=(False, False, False)))
         release = Mock()
         self.acquire.return_value = release
 

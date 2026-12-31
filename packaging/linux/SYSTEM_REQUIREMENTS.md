@@ -6,7 +6,7 @@ Supported target environments:
 - Linux Mint 27 Cinnamon, X11, amd64.
 - Linux Mint 27 Xfce, X11, amd64.
 
-Support is subject to final practical acceptance testing.
+Version 1.3.0 support is subject to final practical acceptance testing.
 
 Runtime requirements:
 - Python 3.14 or later.
@@ -37,6 +37,14 @@ They do not establish compatibility with every newer version.
 
 Other Linux distributions and Wayland are outside the current
 supported target matrix.
+
+## Installation marker
+
+Package configuration creates a fresh root-owned installation marker
+at /var/lib/datamanie-widget/install-id, including on reinstall.
+Package removal retains it; purge removes it. Maintainer scripts
+do not start the widget or inspect user profiles. The installed widget
+uses the marker to detect pending setup on manual launch.
 
 ## Migration from a development installation
 
@@ -71,11 +79,20 @@ integrity of existing profile contents.
 
 ## Česky
 
+### Identifikátor instalace
+
+Konfigurace balíčku vytvoří nový identifikátor instalace vlastněný
+uživatelem root v /var/lib/datamanie-widget/install-id, a to i při
+přeinstalaci. Odstranění balíčku jej zachová, purge jej odstraní.
+Instalační skripty nespouštějí widget ani neprocházejí uživatelské
+profily. Instalovaný widget podle identifikátoru rozpozná nedokončené
+nastavení při ručním spuštění.
+
 Cílová podporovaná prostředí:
 - Linux Mint 27 Cinnamon, X11, amd64.
 - Linux Mint 27 Xfce, X11, amd64.
 
-Podpora je podmíněna závěrečným praktickým ověřením.
+Podpora verze 1.3.0 je podmíněna závěrečným praktickým ověřením.
 
 Systémové požadavky:
 - Python 3.14 nebo novější.
@@ -170,7 +187,9 @@ credentials, browser sessions, cached account data, diagnostic logs,
 account-specific settings and managed automatic startup registration.
 
 When retaining preferences, only language, theme, widget scale,
-refresh interval and widget visibility are preserved.
+refresh interval, widget visibility, a complete validated position
+and a verified startup recommendation are preserved. The registration
+is removed; the wizard can offer the recommendation after reinstalling.
 
 After successful user-data cleanup, the application launches
 `sudo apt-get --no-auto-remove remove datamanie-widget` when
@@ -244,7 +263,9 @@ diagnostické protokoly, nastavení konkrétního účtu a spravovanou
 registraci automatického spouštění.
 
 Při zachování nastavení zůstane pouze jazyk, motiv, velikost
-widgetu, interval aktualizací a nastavení viditelnosti widgetu.
+widgetu, interval aktualizací, viditelnost, platná úplná pozice
+a ověřené doporučení automatického spouštění. Registrace se
+odstraní; průvodce může doporučení nabídnout po přeinstalaci.
 
 Po úspěšném vyčištění uživatelských dat aplikace spustí
 `sudo apt-get --no-auto-remove remove datamanie-widget`

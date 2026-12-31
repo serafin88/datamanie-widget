@@ -11,7 +11,7 @@ payload is retained with the original upstream file contents.
 The native package uses the following normalized permissions:
 
 - Directories: 0755.
-- Native application launcher: 0755.
+- Native application launcher and DEBIAN/postinst and DEBIAN/postrm: 0755.
 - Other regular files: 0644.
 - Archive ownership: root:root.
 

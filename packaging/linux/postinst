@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+# Each configure event creates a new marker, including same-version reinstall.
+# Never inspect user homes or start a GUI from this privileged script.
+if [ "$1" = configure ]; then
+    /usr/bin/python3 -I -B - <<'PY'
+import os
+import stat
+import tempfile
+import uuid
+from pathlib import Path
+
+root = Path('/var/lib/datamanie-widget')
+root.mkdir(mode=0o755, exist_ok=True)
+s = root.lstat()
+if not stat.S_ISDIR(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022:
+    raise RuntimeError('Unsafe installation state directory')
+# Stage the marker in the same directory and publish it by atomic replacement.
+fd, name = tempfile.mkstemp(prefix='.install-id-', dir=root)
+try:
+    with os.fdopen(fd, 'w', encoding='ascii') as stream:
+        stream.write(uuid.uuid4().hex + '\n')
+        stream.flush()
+        os.fchmod(stream.fileno(), 0o644)
+        os.fsync(stream.fileno())
+    os.replace(name, root / 'install-id')
+finally:
+    if os.path.exists(name):
+        os.unlink(name)
+PY
+fi

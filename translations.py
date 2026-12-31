@@ -7,8 +7,13 @@ def set_language(code):
     global _language
     _language = code if code in ("cs", "en") else "cs"
 
+def translate(text, language):
+    """Translate locally without changing the active application language."""
+    return EN.get(text, text) if language == "en" else text
+
+
 def tr(text):
-    return EN.get(text, text) if _language == "en" else text
+    return translate(text, _language)
 
 
 def display_number(value, decimals=2):

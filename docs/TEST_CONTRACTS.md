@@ -1,4 +1,59 @@
-# Test contracts — Datamanie Widget 1.2.0
+# Test contracts — Datamanie Widget 1.3.0 and historical reference
+
+Version 1.2.0 was published on 2026-12-30. Version 1.3.0 is feature-frozen; consult the official releases page for publication status. Earlier release HOLD statements below describe historical snapshots.
+
+## SETUP-01 — 1.3.0 development
+
+Acceptance criteria. Results are recorded separately.
+
+Current source inventory: 35 unittest modules and five standalone scripts
+listed in release_gates.py. The older 32-module inventory and SETUP-01.B
+limited-introduction contract below describe 1.2.0, not the unified wizard.
+Current wizard bindings are test_setup_flow.py (action and draft decisions),
+test_setup_commit.py (conflict, persistence and rollback), test_setup_install.py
+(native event readers), and test_widget_gui.py (real Qt dialog controls with
+isolated profile and mocked native/account boundaries). The GUI tests cover
+clean cancellation, one-time event acknowledgment, deferred setup, local
+translation, Back, warning, icon and final-page acceptance. Sign-in is a
+separate optional step after save; opening the guide alone writes nothing.
+
+- S01 — Clean profile, save and defer login. No repeated introduction.
+- S02 — Upgrade with an account. Keep identity, cache and credentials.
+- S03 — Reset preferences. Preserve pause, diagnostics and account protection.
+- S04 — Load legacy and extended retained profiles with optional fields missing.
+- S05 — Cancel each page. Preserve settings and leave the installation pending.
+- S06 — Check unchanged or invalid events, source, demo, CLI, duplicate and handoff.
+- S07 — Start automatically first. Complete setup once through the menu.
+- S08 — Reject damaged profiles, partial credentials and reset barriers.
+- S09 — Change profile, credentials, registration or installation during editing. Reject stale writes.
+- S10 — Inject write, verification and rollback failures. Inspect both resources after restart.
+- S11 — Compare legacy, modified and foreign registrations. Preserve foreign entries.
+- S12 — Exercise both cleanup paths and retry after credential deletion failure.
+- S13 — Check negative coordinates, removed displays, scale limits and tray loss.
+- S14 — Check pending workers, pause, backoff, reentry and shutdown.
+- S15 — Inspect Czech and English text, keyboard navigation, small screens and Back.
+- S16 — Windows 10 and 11. Upgrade, reinstall, change path, silent and delayed launch.
+- S17 — Mint Cinnamon and Xfce. Install, configure, reinstall, remove and purge with two users.
+- S18 — Run both native suites, five standalone scripts, packaging and bilingual help checks.
+- S19 — Verify the bundled window icon on message boxes and setup dialogs; preserve severity symbols.
+
+## INSTANCE-01 — 1.3.0 contract supplement
+
+The historical 1.2.0 inventory below is retained. Current affected modules:
+
+- `test_instance_migration_linux.py`: separate demo runtime lock, cross-process
+  contention across distinct temporary profiles, live/demo coexistence,
+  reacquisition after exit, missing/unsafe runtime rejection, failure cleanup
+  and descriptor balance.
+- `test_startup_failure_linux.py`: manual and automatic duplicate dispatch,
+  system-locale notification without profile access, notification failure,
+  headless/privileged suppression and nonfatal migration/diagnostic failure.
+- `test_startup_linux.py`: exact legacy migration, missing/modified/foreign
+  entries, symlink rejection, I/O failure and exchange/rollback collision checks.
+- `test_native_installation.py`: installed desktop entry includes `--autostart`.
+
+Synthetic collision tests do not establish atomic conditional filesystem or
+registry updates. Real GUI delivery, login and packaged acceptance are separate.
 
 > **Release context (2026-12-30).** The static inventory below predates the final [regression results](TEST_REPORT.md). Its coverage limits still apply. See [release strategy](ROADMAP.md#release-strategy).
 

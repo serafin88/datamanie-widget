@@ -180,11 +180,11 @@ def _launch_arguments() -> tuple[str, ...]:
     )
 
 
-def _entry_content() -> bytes:
+def _entry_content(legacy=False) -> bytes:
     """Generate the canonical managed desktop entry."""
     command = " ".join(
         _exec_argument(argument)
-        for argument in _launch_arguments()
+        for argument in (_launch_arguments() + (() if legacy else ("--autostart",)))
     )
     lines = (
         "[Desktop Entry]",
@@ -295,11 +295,11 @@ def _validate_managed_content(content: bytes) -> None:
         raise RuntimeError("Unmanaged autostart entry")
 
 
-def _read_entry(directory: int) -> tuple[bytes, tuple] | None:
+def _read_entry(directory: int, name: str = ENTRY_NAME) -> tuple[bytes, tuple] | None:
     """Read a managed entry relative to the trusted directory."""
     try:
         info = os.stat(
-            ENTRY_NAME, dir_fd=directory, follow_symlinks=False
+            name, dir_fd=directory, follow_symlinks=False
         )
     except FileNotFoundError:
         return None
@@ -312,7 +312,7 @@ def _read_entry(directory: int) -> tuple[bytes, tuple] | None:
         os.O_NONBLOCK | os.O_CLOEXEC
     )
 
-    descriptor = os.open(ENTRY_NAME, flags, dir_fd=directory)
+    descriptor = os.open(name, flags, dir_fd=directory)
 
     with os.fdopen(descriptor, "rb") as handle:
         current = os.fstat(handle.fileno())
@@ -347,7 +347,7 @@ def linux_startup_enabled() -> bool:
         if current is None:
             return False
 
-        if current[0] != _entry_content():
+        if current[0] not in (_entry_content(), _entry_content(legacy=True)):
             raise RuntimeError(
                 "Managed autostart entry differs from expected content"
             )
@@ -357,10 +357,27 @@ def linux_startup_enabled() -> bool:
         os.close(directory)
 
 
-def set_linux_startup(enabled: bool) -> None:
+def setup_registration():
+    """Only exact current or legacy entries are editable by the wizard."""
+    _require_native_linux()
+    directory = _open_autostart_directory()
+    if directory is None:
+        return ()
+    try:
+        entry = _read_entry(directory)
+        if entry is None:
+            return ()
+        if entry[0] not in (_entry_content(), _entry_content(legacy=True)):
+            raise RuntimeError("Unexpected startup entry")
+        return entry
+    finally:
+        os.close(directory)
+
+
+def set_linux_startup(enabled: bool, *, previous=None, legacy=False) -> None:
     """Enable or disable the dedicated native Linux startup entry."""
     _require_native_linux()
-    expected = _entry_content() if enabled else None
+    expected = (_entry_content(legacy=True) if legacy else _entry_content()) if enabled else None
     directory = _open_autostart_directory(create=enabled)
 
     if directory is None:
@@ -368,6 +385,9 @@ def set_linux_startup(enabled: bool) -> None:
 
     try:
         current = _read_entry(directory)
+        # Wizard transactions supply an exact snapshot, including verified absence.
+        if previous is not None and (current or ()) != previous:
+            raise RuntimeError("Registration changed")
 
         if not enabled:
             if current is not None:
@@ -383,7 +403,7 @@ def set_linux_startup(enabled: bool) -> None:
             return
 
         if current is not None:
-            if current[0] == expected:
+            if current[0] in (expected, _entry_content(legacy=True)):
                 return
 
             raise RuntimeError(
@@ -419,5 +439,91 @@ def set_linux_startup(enabled: bool) -> None:
         finally:
             os.unlink(temporary, dir_fd=directory)
 
+    finally:
+        os.close(directory)
+
+
+def _exchange_entries(directory, temporary):
+    """Atomically swap two existing names. Never fall back to blind replacement."""
+    import ctypes
+
+    swap = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if swap is None:
+        raise RuntimeError("Atomic autostart exchange unavailable")
+    swap.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                     ctypes.c_char_p, ctypes.c_uint]
+    swap.restype = ctypes.c_int
+    if swap(directory, os.fsencode(temporary), directory,
+            os.fsencode(ENTRY_NAME), 2):  # RENAME_EXCHANGE
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err))
+
+
+def migrate_linux_startup() -> bool:
+    """Upgrade only the exact old command while holding the live instance lock."""
+    _require_native_linux()
+    directory = _open_autostart_directory()
+    if directory is None:
+        return False
+
+    def identity(name):
+        return _entry_identity(os.stat(name, dir_fd=directory, follow_symlinks=False))
+
+    try:
+        current = _read_entry(directory)
+        if current is None or current[0] != _entry_content(legacy=True):
+            return False
+        expected = _entry_content()
+        temporary = ".datamanie-migrate-" + os.urandom(16).hex()
+        fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY |
+                     os.O_CLOEXEC | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+        with os.fdopen(fd, "wb") as stream:
+            swapped = False
+            cleanup = None
+            try:
+                stream.write(expected)
+                stream.flush()
+                os.fsync(fd)
+                prepared = _entry_identity(os.fstat(fd))
+                if (_read_entry(directory) != current or
+                        identity(temporary) != prepared):
+                    raise RuntimeError("Autostart changed before migration")
+                _exchange_entries(directory, temporary)
+                swapped = True
+                # Rename advances ctime. Pin both post-exchange snapshots before
+                # reading either entry and compare full identities thereafter.
+                displaced = identity(temporary)
+                active = identity(ENTRY_NAME)
+                try:
+                    old = _read_entry(directory, temporary)
+                    new = _read_entry(directory)
+                    if (displaced[:-1] != current[1][:-1] or
+                            active[:-1] != prepared[:-1] or
+                            old != (current[0], displaced) or
+                            new != (expected, active) or
+                            identity(ENTRY_NAME) != active or
+                            identity(temporary) != displaced):
+                        raise RuntimeError("Autostart changed during migration")
+                except Exception:
+                    # Do not publish a second replacement during rollback.
+                    if (active[:-1] == prepared[:-1] and
+                            identity(ENTRY_NAME) == active and
+                            identity(temporary) == displaced):
+                        _exchange_entries(directory, temporary)
+                        restored = identity(temporary)
+                        if restored[:-1] == prepared[:-1]:
+                            cleanup = restored
+                    raise
+                cleanup = displaced
+                return True
+            finally:
+                # A directory fd pins the parent, not the name. Linux has no
+                # conditional unlink. Preserve anything that visibly changed.
+                if not swapped:
+                    cleanup = _entry_identity(os.fstat(fd))
+                if cleanup is not None:
+                    if identity(temporary) != cleanup:
+                        raise RuntimeError("Migration temporary changed before cleanup")
+                    os.unlink(temporary, dir_fd=directory)
     finally:
         os.close(directory)

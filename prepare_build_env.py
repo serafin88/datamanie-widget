@@ -20,17 +20,20 @@ ORIGINAL_LOCK = ROOT / "requirements-windows.lock.txt"
 
 
 def require(condition, message):
+    """Raise a build error when a required invariant is false."""
     if not condition:
         raise RuntimeError(message)
 
 
 def normalize(name):
+    """Normalize distribution names for dependency inventory comparisons."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
 # Compare normalized package names and pinned versions.
 # Pip verifies wheel content hashes during offline installation.
 def read_lock(path, hashed):
+    """Parse pinned package versions and require hashes when requested."""
     result = {}
     pattern = r"([A-Za-z0-9_.-]+)==([A-Za-z0-9_.+-]+)"
     if hashed:
@@ -50,6 +53,7 @@ def read_lock(path, hashed):
 
 # Filter inherited Python and pip environment configuration.
 def clean_environment():
+    """Remove inherited Python and pip settings from child environments."""
     env = {
         key: value for key, value in os.environ.items()
         if not key.upper().startswith(("PIP_", "PYTHON"))
@@ -59,10 +63,12 @@ def clean_environment():
 
 
 def run(command, env):
+    """Run a child command and propagate a nonzero exit status."""
     subprocess.run(command, env=env, check=True)
 
 
 def inventory(python, env):
+    """Read installed distribution names and versions using the target interpreter."""
     code = (
         "import importlib.metadata as m,json;"
         "print(json.dumps([(d.metadata['Name'],d.version)"
@@ -82,6 +88,7 @@ def inventory(python, env):
 
 
 def main():
+    """Create a fresh external environment and install the verified offline lock."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheelhouse", required=True, type=Path)
     parser.add_argument("--venv", required=True, type=Path)

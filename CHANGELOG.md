@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.3.0
+
+### SETUP-01
+
+- Added a bilingual wizard for initial setup, upgrades and reinstalls.
+- Moved automatic startup selection into the application.
+- Added optional position and startup preference retention during cleanup.
+
+- Unified application window icons for dialogs; targeted Windows GUI regression passed (121 tests).
+- Windows 10 and 11 development installer acceptance passed; final 1.3.0 Windows build and Windows 10 practical checks passed.
+
+### INSTANCE-01
+
+- Manual duplicate launches display a localized information dialog; automatic launches using `--autostart` remain silent.
+- Linux demo instances now share a separate runtime lock while retaining isolated temporary profiles.
+- Recognize legacy startup commands and migrate exact managed registrations without enabling previously disabled startup.
+- Linux source regression: 1461/1461 tests and 5/5 standalone scripts passed; isolated migration acceptance: 6/6.
+- Windows source regression: 1461 tests (1180 passed, 281 skipped), 5/5 standalone scripts passed; practical duplicate-launch and mutex lifecycle acceptance passed.
+- Final Linux build and Xfce/Cinnamon practical checks passed. See [known limitations](docs/KNOWN_ISSUES.md).
+
+### DEMO-01
+
+- Use clearly synthetic demo values: 33.3 GB remaining of 100 GB, standard credit 333 CZK, bonus credit 33 CZK and expiry date 3 March 3333.
+- Display the synthetic number 999 333 333 in the localized demo footer.
+- Preserve production account handling and demo isolation.
+- Windows targeted regression and visual acceptance passed; Linux final source regression passed; Xfce packaged demo operation was confirmed by the maintainer, without a separate detailed visual regression.
+
 ## 1.2.0 — 2026-12-30
 
 Public release candidate for Windows and native Linux.

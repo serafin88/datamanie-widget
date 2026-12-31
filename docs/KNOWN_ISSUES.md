@@ -1,5 +1,32 @@
 # Known issues and limitations
 
+Version 1.2.0 was published on 2026-12-30. Version 1.3.0 is feature-frozen; consult the official releases page for publication status. Earlier release HOLD statements below describe historical snapshots.
+
+## SETUP-01 — 1.3.0 development
+
+A missing or invalid event can suppress the installation choice. Use the
+application settings menu. Repeated Linux configure operations can generate
+a new prompt. Unknown startup ownership prevents automatic changes and
+can prevent cleanup. Review both resources after an interrupted save.
+Final package integrity and scoped Windows/Linux practical acceptance passed.
+Silent Windows installation, actual credential deletion and complete preference
+retention were not independently demonstrated in the final cycle.
+
+## INSTANCE-01 — 1.3.0 open limitations
+
+- Manual duplicate notification was absent in two initial live-lock fixture
+  attempts; subsequent traced and direct launches displayed it. Root cause
+  unknown. Notification is best-effort, not a guaranteed delivery mechanism.
+- Notification language follows Qt system locale, not the saved widget language.
+- Legacy automatic commands cannot be distinguished from manual launches until
+  migrated; a duplicate before migration may display a dialog.
+- Linux exchange, rollback and cleanup identity checks reduce collision risks
+  but are not atomic conditional rename/unlink. Concurrent same-user changes
+  can still race; recovery may leave a temporary entry. Windows registry
+  check/write/delete operations likewise are not atomic compare-and-swap.
+- Windows login-triggered startup and development installer acceptance passed.
+  Linux login-triggered startup remains unverified; final packaged smoke checks passed.
+
 ## Release candidate 1.2.0 — 2026-12-30
 
 The maintainer selected 1.2.0 for public distribution. Publication remains on HOLD

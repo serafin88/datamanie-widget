@@ -484,6 +484,13 @@
   "schema": 1,
   "source": [
     {
+      "category": "email",
+      "file_sha256": "baa606605eae363bf7b054c9c3fc241afd48ae7daf6a2f23cb10abf331851f9f",
+      "line": 106,
+      "path": "installer.iss",
+      "reason": "Inno Setup external function binding for CoCreateGuid in ole32.dll"
+    },
+    {
       "category": "local user path",
       "file_sha256": "f1cb03f1f167d3a06469ac5988deddcc69c078136d4ca4b3333b69429456c525",
       "line": 8,
@@ -604,49 +611,49 @@
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 31,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 37,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 46,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 56,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 69,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 74,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "ab0eede25fa04203985583b8c2654cd09d8b2d22edb3b6d48a3be155adecee0d",
+      "file_sha256": "e62b42ea61cb6d3371b9467e5f115018e4e176ef4c0b56a6345faea77eeb0c4e",
       "line": 78,
       "path": "test_session_integration.py",
       "reason": "Reviewed synthetic test context"
@@ -660,15 +667,15 @@
     },
     {
       "category": "email",
-      "file_sha256": "e2b213fe345aae35b5d74d87517b064783c9d23ee5a56f5c6b40cc377716a42b",
+      "file_sha256": "fc43cefe6f0d4505960db2e88e135be7d8fb88631bfecb27ec26456e9d2017bc",
       "line": 32,
       "path": "test_widget_gui.py",
       "reason": "Reviewed synthetic test context"
     },
     {
       "category": "email",
-      "file_sha256": "3bd3d7eff4bf2a2104d74dcb74ebfe01fe83180d2626af17d95c7b9ed9c36b87",
-      "line": 327,
+      "file_sha256": "8300cdf61440fb72e9f4cd4b60e290301e2a5ce6a57820ee3fc44b3405a27ef1",
+      "line": 338,
       "path": "test_worker_lifecycle.py",
       "reason": "Reviewed synthetic test context"
     }

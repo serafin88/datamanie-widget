@@ -11,13 +11,13 @@ Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní. Přihlášení e
 
 ## Stažení a instalace
 
-Pro verzi 1.2.0 vybírejte soubory z [oficiálních vydání](https://github.com/serafin88/datamanie-widget/releases).
+Soubory verze 1.3.0 vybírejte z [oficiálních vydání](https://github.com/serafin88/datamanie-widget/releases). Pokud zde verze není uvedena, není veřejně dostupná.
 Před instalací porovnejte SHA-256 se zveřejněným součtem pro stejnou verzi a platformu.
 
-- **Linux Mint 27 amd64** — pro Cinnamon nebo Xfce na X11 použijte `datamanie-widget_1.2.0_amd64.deb`.
-  V adresáři se staženým souborem spusťte `sudo apt install ./datamanie-widget_1.2.0_amd64.deb`.
+- **Linux Mint 27 amd64** — pro Cinnamon nebo Xfce na X11 použijte `datamanie-widget_1.3.0_amd64.deb`.
+  V adresáři se staženým souborem spusťte `sudo apt install ./datamanie-widget_1.3.0_amd64.deb`.
   Viz [požadavky a instalace](docs/cs/USER_GUIDE.md#linux).
-- **Windows x64** — spusťte `DatamanieWidget-Setup-1.2.0.exe`.
+- **Windows x64** — spusťte `DatamanieWidget-Setup-1.3.0.exe`.
 
 ### Windows
 
@@ -35,9 +35,9 @@ Instalátor kontroluje existenci spustitelného souboru prohlížeče, nikoliv j
 
 Přihlašovací údaje O2 nastavte v menu widgetu.
 
-## Verze 1.2.0
+## Verze 1.3.0
 
-Správce vybral verzi 1.2.0 k vydání. Viz [stav zveřejnění](docs/ROADMAP.md#release-strategy).
+Vývoj funkcí verze 1.3.0 je uzavřen. Viz [záznam akceptace](docs/FINAL_ACCEPTANCE.md) a dostupnost v [oficiálních vydáních](https://github.com/serafin88/datamanie-widget/releases).
 
 Schválené cílové platformy:
 
@@ -48,7 +48,14 @@ Schválené cílové platformy:
 | Linux Mint 27 | amd64 | Cinnamon X11 |
 | Linux Mint 27 | amd64 | Xfce X11 |
 
-Vývojové změny zahrnují:
+Novinky ve verzi 1.3.0:
+
+- Průvodce prvním nastavením a volba zachování či obnovení předvoleb po instalaci.
+- Aktualizovaný izolovaný demo režim se syntetickými údaji účtu (spusťte nainstalovaný widget s parametrem `--demo`; viz uživatelská příručka).
+- Ochrana proti souběžnému spuštění a vylepšená migrace automatického spouštění.
+- Jednotné ikony aplikace a aktualizovaná dvojjazyčná nápověda.
+
+Dřívější vývojové změny zahrnují:
 
 - Integraci do oznamovací oblasti.
 - Vylepšené automatické spouštění a odinstalaci.
@@ -57,7 +64,7 @@ Vývojové změny zahrnují:
 - Vylepšené přihlašování a správu životního cyklu přihlašovacích údajů.
 - Nativní linuxový balíček DEB.
 
-Instalátor pro Windows a balíček DEB prošly [technickou akceptací](docs/BLOCK_C_ACCEPTANCE.md)
+Instalátor pro Windows a balíček DEB verze 1.2.0 prošly [technickou akceptací](docs/BLOCK_C_ACCEPTANCE.md)
 na příslušných cílových platformách. Nezávislý audit bezpečnosti
 a předatelnosti projektu zůstal nedokončený.
 

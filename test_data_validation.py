@@ -635,5 +635,27 @@ class SessionAuthorizationTests(unittest.TestCase):
         self.assertEqual(saved, expected_saved)
 
 
+class SetupMetadataTests(unittest.TestCase):
+    def test_valid_metadata(self):
+        for value in (True, False):
+            result = validate_settings({'setup_install_id': 'a'*32,
+                                        'retained_autostart': value}, 'ok')
+            self.assertEqual(result['setup_install_id'], 'a'*32)
+            self.assertIs(result['retained_autostart'], value)
+
+    def test_invalid_metadata(self):
+        for value in (None, 1, [], {}, 'A'*32, 'a'*31, 'a'*32+'\n'):
+            result = validate_settings({'setup_install_id': value,
+                                        'retained_autostart': value}, 'ok')
+            self.assertNotIn('setup_install_id', result)
+            self.assertNotIn('retained_autostart', result)
+
+    def test_metadata_does_not_clear_barrier(self):
+        result = validate_session_settings({'setup_install_id': 'a'*32,
+            'retained_autostart': True, 'session_reset_pending': True},
+            'ok', 'present', False)
+        self.assertTrue(result['session_reset_pending'])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

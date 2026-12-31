@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def run(python, script, *args):
+    """Run a build stage with the selected interpreter and sanitized environment."""
     subprocess.run(
         [
             str(python), "-E", "-s", "-X", "utf8", "-B",
@@ -27,6 +28,7 @@ def run(python, script, *args):
 # Orchestrate pre-build, pre-installer and post-installer gates.
 # Start from a clean source snapshot and a new external environment.
 def main():
+    """Build from a fresh snapshot with a new external environment and all three gate phases."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheelhouse", required=True, type=Path)
     parser.add_argument("--venv", required=True, type=Path)

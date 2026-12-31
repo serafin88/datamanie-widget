@@ -274,7 +274,7 @@ class WidgetGuiTests(unittest.TestCase):
 
     def test_demo_isolation(self):
         w = self.make_widget(True)
-        self.assertEqual(w.values['remaining_gb'], 80.25)
+        self.assertEqual(w.values, dict(remaining_gb=33.3, total_gb=100, credit=333, bonus_credit=33, expiry="3.3.3333", updated_at=None, phone="999 333 333"))
         self.assertFalse(w.timer.isActive())
         self.credentials.assert_not_called()
         self.login.assert_not_called()
@@ -435,6 +435,19 @@ class WidgetGuiTests(unittest.TestCase):
             app.message_box(
                 None, 'Test', literal, app.QMessageBox.Information
             )
+
+    def test_message_box_window_icon(self):
+        expected = app.QIcon(str(Path(app.__file__).resolve().with_name('DatamanieWidget.ico')))
+        self.assertFalse(expected.isNull())
+
+        def inspect_box(box):
+            self.assertEqual(box.windowIcon().pixmap(32, 32).toImage(),
+                             expected.pixmap(32, 32).toImage())
+            self.assertEqual(box.icon(), app.QMessageBox.Warning)
+            return app.QMessageBox.Ok
+
+        with patch.object(app.QMessageBox, 'exec', inspect_box):
+            app.show_warning(None, 'Test', 'Synthetic warning')
 
     def test_dep01_tooltip_literal_content(self):
         from PySide6.QtGui import QTextDocument, QTextFormat
@@ -821,98 +834,112 @@ class WidgetGuiTests(unittest.TestCase):
         opener.assert_not_called()
         self.warning.assert_not_called()
 
-    # SETUP-01.B: limited reentry, not the future full setup wizard.
     def test_setup_guide_dialog_contract(self):
-        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel
-
+        from setup_dialog import SetupDialog
         w = self.make_widget()
-        w.timer.stop()
-
-        for language in ("cs", "en"):
+        for language in ('cs', 'en'):
             w.change_language(language)
+            for accepted in (False, True):
+                before = self.config.read_bytes()
 
-            for initial in (False, True):
-                for accepted in (False, True):
-                    with self.subTest(
-                        language=language,
-                        initial=initial,
-                        accepted=accepted,
-                    ):
-                        w.settings["welcome_seen"] = False
-                        before = dict(w.settings)
+                def interact(dialog):
+                    self.assertTrue(w._setup_active)
+                    self.assertEqual(self.config.read_bytes(), before)
+                    self.assertEqual(dialog.language.currentData(), language)
+                    dialog.interval.setCurrentIndex(dialog.interval.findData(30))
+                    dialog.next.click()
+                    self.assertIn('CAPTCHA', ' '.join(
+                        label.text() for label in dialog.pages.currentWidget().findChildren(app.QLabel)))
+                    w.refresh()
+                    self.worker.assert_not_called()
+                    (dialog.next if accepted else dialog.cancel).click()
+                    return dialog.result()
 
-                        def inspect_dialog(dialog):
-                            title = (
-                                "První spuštění" if initial
-                                else "Průvodce nastavením…"
-                            )
-                            self.assertEqual(
-                                dialog.windowTitle(), app.tr(title)
-                            )
+                with patch.object(SetupDialog, 'exec', interact), \
+                        patch.object(app, 'setup_registration', return_value=()), \
+                        patch.object(w, 'refresh', wraps=w.refresh) as refresh, \
+                        patch.object(w, 'edit_credentials') as edit:
+                    # Hold suppresses the deferred automatic refresh as well.
+                    w._auth_protection_hold = 'test'
+                    w.first_run_guide(initial=False)
+                    self.assertFalse(w._setup_active)
+                    edit.assert_not_called()
+                    self.assertTrue(refresh.called)
+                if accepted:
+                    self.assertEqual(w.interval, 30)
+                    self.assertTrue(w.settings['welcome_seen'])
+                else:
+                    self.assertEqual(self.config.read_bytes(), before)
+        self.warning.assert_not_called()
 
-                            labels = dialog.findChildren(QLabel)
-                            self.assertEqual(len(labels), 5)
-                            for label in labels:
-                                self.assertEqual(
-                                    label.textFormat(),
-                                    app.Qt.TextFormat.PlainText
-                                )
+    def test_setup_waits_for_worker(self):
+        w = self.make_widget()
+        with patch.object(w, 'fetcher', object()), patch.object(app, 'edit_setup') as edit:
+            w.first_run_guide(initial=False)
+            edit.assert_not_called()
+            self.assertTrue(w._setup_pending)
 
-                            headings = [
-                                label for label in labels
-                                if label.text() ==
-                                app.tr("Důležité upozornění")
-                            ]
-                            self.assertEqual(len(headings), 1)
-                            self.assertTrue(headings[0].font().bold())
+    def test_setup_install_event_lifecycle(self):
+        '''Keep the event pending through autostart and cancellation, then save once.'''
+        from types import SimpleNamespace
+        from setup_dialog import SetupDialog
+        args = SimpleNamespace(autostart=True, demo=False, handoff_from=None)
+        event = self.start_patch(app, 'setup_install_id', return_value='a' * 32)
+        self.start_patch(app, 'setup_registration', return_value=())
+        change = self.start_patch(app, 'change_registration')
+        original = self.config.read_bytes()
+        with patch.object(SetupDialog, 'exec', return_value=0) as cancel:
+            self.assertEqual(app.startup_setup(args), (False, False, False))
+            event.assert_not_called()
+            args.autostart = False
+            self.assertEqual(app.startup_setup(args), (False, False, True))
+            cancel.assert_called_once()
+        self.assertEqual(self.config.read_bytes(), original)
 
-                            notices = [
-                                label.text() for label in labels
-                                if "CAPTCHA" in label.text()
-                            ]
-                            self.assertEqual(len(notices), 1)
-                            self.assertIn("Moje O₂" if language == "cs"
-                                          else "My O₂", notices[0])
+        def save(dialog):
+            self.assertTrue(dialog.keep.isChecked())
+            self.assertEqual(dialog.pages.currentIndex(), 0)
+            for _ in range(3):
+                dialog.next.click()
+            return dialog.result()
 
-                            box = dialog.findChild(QDialogButtonBox)
-                            self.assertIsNotNone(box)
-                            yes = box.button(
-                                QDialogButtonBox.StandardButton.Yes
-                            )
-                            no = box.button(
-                                QDialogButtonBox.StandardButton.No
-                            )
-                            self.assertEqual(yes.text(), app.tr("Ano"))
-                            self.assertEqual(no.text(), app.tr("Ne"))
-                            self.assertTrue(no.isDefault())
-                            self.assertFalse(yes.autoDefault())
+        with patch.object(SetupDialog, 'exec', save):
+            self.assertEqual(app.startup_setup(args), (False, False, False))
+        saved = app.read_json_object(self.config)[0]
+        self.assertEqual(saved['setup_install_id'], event.return_value)
+        self.assertEqual(saved['dashboard_ref'], self.settings['dashboard_ref'])
+        with patch.object(SetupDialog, 'exec', return_value=0) as again:
+            self.assertEqual(app.startup_setup(args), (False, False, False))
+            again.assert_not_called()
+            event.return_value = 'b' * 32
+            self.assertEqual(app.startup_setup(args), (False, False, True))
+            again.assert_called_once()
+        self.assertEqual(app.read_json_object(self.config)[0], saved)
+        change.assert_not_called()
+        self.worker.assert_not_called()
+        self.warning.assert_not_called()
 
-                            (yes if accepted else no).click()
-                            return dialog.result()
+    def test_setup_clean_cancel_and_save(self):
+        from types import SimpleNamespace
+        from setup_dialog import SetupDialog
+        self.config.unlink()
+        self.credentials.return_value = 'missing'
+        args = SimpleNamespace(autostart=False, demo=False, handoff_from=None)
+        with patch.object(app, 'setup_registration', return_value=()), \
+                patch.object(SetupDialog, 'exec', return_value=0):
+            self.assertEqual(app.startup_setup(args), (True, False, True))
+        self.assertFalse(self.config.exists())
 
-                        with patch.object(
-                            w, "persist_preferences"
-                        ) as persist:
-                            with patch.object(
-                                w, "edit_credentials"
-                            ) as edit:
-                                with patch.object(
-                                    QDialog, "exec", inspect_dialog
-                                ):
-                                    w.first_run_guide(initial=initial)
+        def accept(dialog):
+            dialog.next.click()
+            dialog.next.click()
+            return dialog.result()
 
-                        expected = dict(before)
-                        if initial:
-                            expected["welcome_seen"] = True
-                            persist.assert_called_once_with()
-                        else:
-                            persist.assert_not_called()
-
-                        self.assertEqual(w.settings, expected)
-                        if accepted:
-                            edit.assert_called_once_with()
-                        else:
-                            edit.assert_not_called()
+        with patch.object(app, 'setup_registration', return_value=()), \
+                patch.object(SetupDialog, 'exec', accept):
+            self.assertEqual(app.startup_setup(args), (False, True, False))
+            self.assertEqual(app.startup_setup(args), (False, False, False))
+        self.assertTrue(app.read_json_object(self.config)[0]['welcome_seen'])
 
     def test_setup_guide_demo_and_shutdown_guards(self):
         from PySide6.QtWidgets import QDialog
@@ -1009,6 +1036,100 @@ class WidgetGuiTests(unittest.TestCase):
                             captured.count(((settings,), guide)), 1
                         )
                         setup.assert_called_once_with(initial=False)
+
+
+
+
+class SetupDialogTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = app.QApplication.instance() or app.QApplication([])
+
+    def make_dialog(self, action='choose', startup=True):
+        from setup_dialog import SetupDialog
+        from setup_flow import preference_draft
+        current = preference_draft({'theme': 'dark', 'x': -100, 'y': 20}, actual_autostart=startup)
+        defaults = preference_draft({}, use_current=False, actual_autostart=startup)
+        dialog = SetupDialog(current, defaults, action=action)
+        self.addCleanup(dialog.deleteLater)
+        return dialog
+
+    def test_setup_current(self):
+        d = self.make_dialog()
+        d.next.click(); d.next.click(); d.next.click()
+        self.assertEqual(d.result_draft.theme, 'dark')
+        self.assertEqual(d.result_draft.x, -100)
+        self.assertTrue(d.result_draft.autostart)
+
+    def test_setup_reset(self):
+        d = self.make_dialog()
+        d.reset.setChecked(True)
+        d.next.click(); d.next.click(); d.next.click()
+        self.assertEqual(d.result_draft.theme, 'light')
+        self.assertIsNone(d.result_draft.x)
+        self.assertFalse(d.result_draft.autostart)
+
+    def test_setup_back_preserves_edits(self):
+        d = self.make_dialog()
+        d.next.click()
+        d.scale.setCurrentIndex(d.scale.findData(150))
+        d.back.click(); d.next.click(); d.next.click(); d.next.click()
+        self.assertEqual(d.result_draft.widget_scale, 150)
+
+    def test_setup_cancel(self):
+        for page in range(3):
+            d = self.make_dialog()
+            for _ in range(page):
+                d.next.click()
+            d.cancel.click()
+            self.assertIsNone(d.result_draft)
+
+    def test_setup_unknown_startup(self):
+        d = self.make_dialog('preferences', None)
+        self.assertFalse(d.autostart.isEnabled())
+        d.next.click(); d.next.click()
+        self.assertIsNone(d.result_draft.autostart)
+
+    def test_setup_local_language(self):
+        d = self.make_dialog('preferences')
+        with patch.object(translations, '_language', 'cs'):
+            d.language.setCurrentIndex(d.language.findData('en'))
+            self.assertEqual(d.next.text(), 'Next')
+            self.assertEqual(translations.tr('Motiv'), 'Motiv')
+            d.next.click(); d.next.click()
+            self.assertEqual(d.result_draft.language, 'en')
+
+    def test_setup_warning_presentation(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QFrame, QLabel
+        from setup_dialog import NOTICE
+        d = self.make_dialog('preferences')
+        warning = d.findChild(QFrame, 'firstRunNotice')
+        self.assertIsNotNone(warning)
+        self.assertIn('border: 1px solid', warning.styleSheet())
+        labels = warning.findChildren(QLabel)
+        self.assertTrue(all(label.textFormat() == Qt.TextFormat.PlainText for label in labels))
+        heading = next(label for label in labels if label.text() == 'Důležité upozornění')
+        self.assertTrue(heading.font().bold())
+        self.assertTrue(any(label.text() == NOTICE for label in labels))
+        self.assertTrue(any(label.pixmap() is not None and not label.pixmap().isNull()
+                            for label in labels))
+
+    def test_setup_window_icon(self):
+        from PySide6.QtGui import QIcon
+        import setup_dialog
+        path = Path(setup_dialog.__file__).resolve().with_name('DatamanieWidget.ico')
+        expected = QIcon(str(path))
+        self.assertFalse(expected.isNull(), 'Application icon missing')
+        d = self.make_dialog()
+        self.assertFalse(d.windowIcon().isNull())
+        self.assertEqual(d.windowIcon().pixmap(32, 32).toImage(),
+                         expected.pixmap(32, 32).toImage())
+
+    def test_setup_no_early_accept(self):
+        d = self.make_dialog()
+        d.accept()
+        self.assertIsNone(d.result_draft)
 
 
 if __name__ == '__main__':

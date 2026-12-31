@@ -1,5 +1,14 @@
 # Release review
 
+## Version 1.3.0 — current status
+
+Final controlled Windows build C.7.E and native Linux build L.6 passed.
+Final Windows 10 and Linux Mint 27 Xfce/Cinnamon X11 practical checks
+were accepted in their recorded scope. Artifact integrity REL-01.A passed.
+See [exact artifact and build source identities](BUILD.md#accepted-130-artifacts-and-source-inputs)
+and [test report](TEST_REPORT.md) for limitations. Final Git binding and publication
+remain separate steps. Historical records below retain their original meaning.
+
 ## Release candidate 1.2.0 — 2026-12-30
 
 The maintainer selected 1.2.0 for public distribution. Publication remains on HOLD

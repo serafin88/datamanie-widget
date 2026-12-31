@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 # Verify installed distribution inventory and metadata locations.
 # This does not independently hash every installed package file.
 def verify_environment():
+    """Require the pinned isolated Windows interpreter and distribution inventory."""
     require(sys.platform == "win32", "Windows required")
     require(platform.machine().upper() == "AMD64", "AMD64 required")
     require(struct.calcsize("P") == 8, "64-bit Python required")
@@ -76,6 +77,7 @@ def verify_environment():
 
 
 def run(arguments):
+    """Execute a build command with sanitized environment and checked status."""
     command = [sys.executable, "-X", "utf8", "-B", *arguments]
     print("Running:", " ".join(arguments), flush=True)
 
@@ -88,6 +90,7 @@ def run(arguments):
 
 
 def main():
+    """Build the application and verify runtime files and license notices."""
     verify_environment()
 
     run([

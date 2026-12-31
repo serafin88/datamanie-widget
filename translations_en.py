@@ -94,3 +94,28 @@ EN.update({
 
 # Menu commands requiring explicit confirmation.
 EN.update({'Otev\u0159\xedt diagnostick\xfd protokol\u2026': 'Open diagnostic log\u2026', 'Otev\u0159\xedt havarijn\xed protokol\u2026': 'Open crash log\u2026'})
+
+# Duplicate instance notification.
+EN["Aplikace je již spuštěna.\nNajdete ji v oznamovací oblasti hlavního panelu."] = (
+    "The application is already running.\n"
+    "You can find it in the notification area."
+)
+
+EN["Uk\u00e1zkov\u00e9 \u010d\u00edslo: "] = "Demo number: "
+
+# Setup wizard labels.
+EN.update({'Bylo nalezeno předchozí nastavení': 'Previous settings found', 'Použít stávající nastavení': 'Use current settings', 'Nastavit widget znovu': 'Set up the widget again', 'V dalším kroku můžete své předvolby upravit.': 'You can adjust your preferences in the next step.', 'Začnete s výchozími předvolbami.': 'Start with the default preferences.', 'Přihlašovací údaje ani připojený účet se touto volbou nezmění.': 'This choice leaves your sign-in details and connected account unchanged.', 'Nastavení widgetu': 'Widget preferences', 'Jazyk': 'Language', 'Čeština': 'Czech', 'Angličtina': 'English', 'Vzhled': 'Appearance', 'Skrýt widget při spuštění': 'Hide the widget on startup', 'Zachovat předchozí pozici': 'Keep the previous position', 'Zpět': 'Back', 'Pokračovat': 'Next', 'Uložit nastavení': 'Save settings'})
+EN['Uložením změníte nastavení automatického spouštění.'] = 'Saving will change automatic startup settings.'
+
+EN.update({
+    'Ověřte nastavení widgetu i automatické spouštění. Změny mohly být uloženy jen částečně.': 'Check widget settings and automatic startup. Changes may have been saved only partially.',
+    'Nastavení se změnilo. Otevřete průvodce znovu.': 'Settings changed. Reopen the setup wizard.',
+    'Nastavení se nepodařilo uložit. Zkuste to znovu.': 'Could not save settings. Try again.',
+})
+
+EN.update({
+    'Dokončit nastavení…': 'Finish setup…',
+    'Nastavit přihlášení': 'Set up sign-in',
+    'Později': 'Later',
+    'Automatické spuštění se nepodařilo změnit. Uložit ostatní předvolby?': 'Could not change automatic startup. Save the other preferences?',
+})

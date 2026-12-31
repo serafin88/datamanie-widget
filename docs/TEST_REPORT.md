@@ -1,4 +1,103 @@
-# Test report — 1.2.0
+# Test report — 1.3.0 and historical evidence
+
+Version 1.2.0 was published on 2026-12-30. Version 1.3.0 is feature-frozen; consult the official releases page for publication status. Earlier release HOLD statements below describe historical snapshots.
+
+## Final 1.3.0 acceptance — 2026-12-31
+
+- Windows C.7.E: controlled build exit 0; PE file and product version
+  1.3.0 (numeric 1.3.0.0); 888 payload files. Windows 10 practical
+  operation and About version confirmed; second corrected icon not
+  individually identified. Earlier Windows 11 checks used development builds.
+- Linux L.5: 1,523 tests, 1,522 passed, one skipped, no failures;
+  five standalone scripts passed. L.6: verified 240 payload entries,
+  native amd64 DEB build exit 0.
+- Xfce: upgrade, application and demo operation (maintainer confirmation), autostart registration, remove,
+  reinstall and purge tested. Remove retains the marker; configure generates
+  a new marker. L.7.G failed because the test expected retention on configure;
+  script inspection and L.7.G.2 confirmed the intended lifecycle.
+- Cinnamon X11 HOST: upgrade and practical operation confirmed by maintainer.
+- REL-01.A: both final artifacts verified against their recorded SHA-256.
+  Windows EXE: 53,437,407 bytes; Linux DEB: 2,418,912 bytes.
+- Actual credential deletion, silent Windows installation, complete preference
+  retention and detailed final packaged demo visual checks were not independently
+  demonstrated in this final cycle. Linux login-triggered startup and native
+  sandbox enforcement are not established by registration or synthetic tests.
+- Linux documentation corrections L.3 followed the Windows build; final
+  source binding records this distinction; see [build reference](BUILD.md#accepted-130-artifacts-and-source-inputs).
+
+Earlier development evidence follows.
+
+## SETUP-01 — 1.3.0 development
+
+Windows integrated regression: 1,522 tests, 1,238 passed, 284 skipped,
+no failures; five standalone scripts passed. Controlled development installer
+build passed. Windows 10 interactive upgrade, reinstall, retain/reset, cancel,
+login autostart, deferred setup, full removal and clean setup passed. Windows 11
+existing-account launch loaded live data after installation; duplicate dialog
+and local help opened. Actual credential deletion and silent installation were
+not demonstrated by these scenarios. The development installer still carried
+1.2.0 metadata. After the icon correction, 121 GUI/tray tests passed in 43.373 s.
+SETUP-01.8.C.1 initially reported one error: the icon helper interrupted the
+required immediate PlainText initialization of five message boxes. R1 restored
+that ordering without changing the security tests. R2 ran 1,523 tests in
+125.107 s: 1,239 passed, 284 skipped, zero failures or errors; all five standalone
+scripts and the diff check passed. Evidence: SETUP-01.8-C1-R2-03764b04.
+C.2 confirmed version 1.3.0 declarations in app.py, installer.iss and
+release_gates.py; displaying the gate interface did not execute a gate.
+At this historical checkpoint, final versioned build and packaged visual checks remained pending.
+
+
+Windows maintainer evidence for SETUP-01.6.D.3 recorded 548 tests
+in 47.793 s with 115 skips and no failures. The earlier Inno build
+succeeded on retry D.R2 after two compiler errors. This verifies compilation
+only. It does not establish installation behavior with the current payload.
+
+The development Linux offscreen run used Python 3.12 and Qt 6.12.1.
+Initial runs lacked dependencies and two source tools. After restoring
+the tools from the 1.2.0 release commit and installing dependencies,
+35 modules ran 1,522 tests in 115.678 s with one root-owned fixture
+skipped and no failures. All five standalone scripts exited successfully.
+The added lifecycle test simulated the event and OS registration while
+using a real Qt dialog and temporary profile. Documentation and privacy
+review metadata were updated afterwards. Native acceptance remains open.
+
+## INSTANCE-01 — 1.3.0 source acceptance (2026-12-30)
+
+- E.1.R3: 1461/1461 unittest cases, 27.757 s, 5/5 standalone scripts,
+  65 Python sources, 32 modules; syntax, integrity and diff checks PASS.
+  Implementation snapshot: nine modified files, +514/-33 lines before documentation.
+- F.1.A: initial demo duplicate test failed; separate demo runtime lock added.
+  R3 duplicate dialog and exit 0 passed. F.1.B normal restart passed.
+- F.1.D: manual notification initially absent despite exit 0; R3 traced import
+  and R4 direct entry point displayed the dialog without code changes. Automatic
+  duplicate was silent. Synthetic occupied live runtime lock, not a running live
+  widget. Cause of intermittent notification failure remains unknown.
+- F.1.E.2: initial fixture created a group-writable parent (0775 under umask 0002);
+  backend correctly rejected it. Corrected fixture R2: 6/6 PASS (disabled,
+  legacy migration, idempotence, modified, foreign, enable/disable); real file
+  operations in isolated directories, lock release and cleanup PASS.
+
+- E.2.D Windows 11: 1461 unittest cases in 69.225 s; 1180 passed,
+  281 skipped, no failures or errors; 5/5 standalone scripts and diff check PASS.
+- F.2.A: manual duplicate demo launch displayed the information dialog.
+- F.2.B: demo restart returned exit code 0; visual confirmation was not recorded separately.
+- F.2.C: synthetic occupied live mutex; manual duplicate displayed the dialog,
+  automatic duplicate remained silent (0.378 s); both returned exit code 0.
+  Initial cleanup failed because the test called a nonexistent release function.
+  R2 used the returned release callback: 8/8 live and demo mutex lifecycle checks PASS.
+
+No real user autostart was changed by the migration fixture. Actual desktop
+login and packaged acceptance remain pending. These results
+are not an independent security audit.
+
+## DEMO-01 — 1.3.0 targeted acceptance (2026-12-30)
+
+- D.R1: synthetic demo data and localized footer implemented; syntax and diff checks PASS.
+- E: Windows 11 widget and tray regression 108/108 PASS in 12.686 s;
+  standalone demo isolation and localization (21/21) PASS.
+- F: maintainer visual acceptance 7/7 PASS, including Czech and English presentation.
+- Linux revalidation and final combined regression remain pending.
+- No production account validation or authentication changes.
 
 ## Release candidate 1.2.0 — 2026-12-30
 

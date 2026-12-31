@@ -134,6 +134,125 @@ class NativeStartupTests(unittest.TestCase):
                 with self.assertRaises((RuntimeError, OSError)):
                     operation()
 
+    def test_setup_legacy_roundtrip(self):
+        import app
+        self.create_entry(backend._entry_content(legacy=True))
+        before = backend.setup_registration()
+        self.assertEqual(app.change_registration(before, False), ())
+        restored = app.change_registration((), True, restore=before)
+        self.assertEqual(restored[0], before[0])
+        self.assertEqual(self.entry.read_bytes(), before[0])
+
+    def test_setup_entry_changed(self):
+        self.create_entry(backend._entry_content())
+        before = backend.setup_registration()
+        self.entry.write_bytes(backend._entry_content(legacy=True))
+        with self.assertRaises(RuntimeError):
+            backend.set_linux_startup(False, previous=before)
+        self.assertTrue(self.entry.is_file())
+
+    def test_migration_displaced_entry_changed_before_rollback(self):
+        self.create_entry(backend._entry_content(legacy=True))
+        read = backend._read_entry
+
+        def race(directory, *args):
+            if args:
+                (self.autostart / args[0]).write_bytes(b"edited")
+                raise RuntimeError("concurrent edit")
+            return read(directory)
+
+        with patch.object(backend, "_read_entry", race):
+            with self.assertRaises(RuntimeError):
+                backend.migrate_linux_startup()
+        self.assertEqual(self.entry.read_bytes(), backend._entry_content())
+        saved, = self.autostart.glob(".datamanie-migrate-*")
+        self.assertEqual(saved.read_bytes(), b"edited")
+
+    def test_migration_active_entry_changed_before_rollback(self):
+        legacy = backend._entry_content(legacy=True)
+        self.create_entry(legacy)
+        read = backend._read_entry
+
+        def race(directory, *args):
+            if args:
+                self.entry.write_bytes(b"edited")
+                raise RuntimeError("concurrent edit")
+            return read(directory)
+
+        with patch.object(backend, "_read_entry", race):
+            with self.assertRaises(RuntimeError):
+                backend.migrate_linux_startup()
+        self.assertEqual(self.entry.read_bytes(), b"edited")
+        saved, = self.autostart.glob(".datamanie-migrate-*")
+        self.assertEqual(saved.read_bytes(), legacy)
+
+    def test_migration_missing(self):
+        self.assertFalse(backend.migrate_linux_startup())
+        self.assertFalse(self.config.exists())
+
+    def test_migration_legacy(self):
+        legacy = backend._entry_content(legacy=True)
+        self.assertNotIn(b"--autostart", legacy)
+        self.create_entry(legacy)
+        self.assertTrue(backend.linux_startup_enabled())
+        backend.set_linux_startup(True)
+        self.assertEqual(self.entry.read_bytes(), legacy)
+        self.assertTrue(backend.migrate_linux_startup())
+        current = self.entry.read_bytes()
+        self.assertEqual(current, backend._entry_content())
+        self.assertEqual(current.count(b'"--autostart"'), 1)
+        self.assertEqual(current.replace(b' "--autostart"', b''), legacy)
+        inode = self.entry.stat().st_ino
+        self.assertFalse(backend.migrate_linux_startup())
+        self.assertEqual(self.entry.stat().st_ino, inode)
+        self.assertEqual(list(self.autostart.iterdir()), [self.entry])
+
+    def test_migration_modified_preserved(self):
+        content = backend._entry_content(legacy=True) + b"# custom\n"
+        self.create_entry(content)
+        self.assertFalse(backend.migrate_linux_startup())
+        self.assertEqual(self.entry.read_bytes(), content)
+
+    def test_migration_foreign_preserved(self):
+        self.create_entry(b"foreign")
+        with self.assertRaises(RuntimeError):
+            backend.migrate_linux_startup()
+        self.assertEqual(self.entry.read_bytes(), b"foreign")
+
+    def test_migration_symlink(self):
+        self.prepare()
+        self.entry.symlink_to(self.root / "missing")
+        with self.assertRaises(RuntimeError):
+            backend.migrate_linux_startup()
+        self.assertTrue(self.entry.is_symlink())
+
+    def test_migration_io_failure(self):
+        legacy = backend._entry_content(legacy=True)
+        self.create_entry(legacy)
+        for obj, name in ((os, 'fsync'), (backend, '_exchange_entries')):
+            with patch.object(obj, name, side_effect=OSError):
+                with self.assertRaises(OSError):
+                    backend.migrate_linux_startup()
+            self.assertEqual(self.entry.read_bytes(), legacy)
+            self.assertEqual(list(self.autostart.iterdir()), [self.entry])
+
+    def test_migration_exchange_race(self):
+        self.create_entry(backend._entry_content(legacy=True))
+        replacement = self.root / "replacement"
+        replacement.write_bytes(b"foreign")
+        exchange = backend._exchange_entries
+
+        def race(directory, temporary):
+            if replacement.exists():
+                replacement.replace(self.entry)
+            exchange(directory, temporary)
+
+        with patch.object(backend, "_exchange_entries", race):
+            with self.assertRaises(RuntimeError):
+                backend.migrate_linux_startup()
+        self.assertEqual(self.entry.read_bytes(), b"foreign")
+        self.assertEqual(list(self.autostart.iterdir()), [self.entry])
+
     def test_missing_entry(self):
         self.assertFalse(backend.linux_startup_enabled())
         self.assertFalse(self.config.exists())

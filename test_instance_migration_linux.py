@@ -499,15 +499,136 @@ class ProfileMigrationTests(unittest.TestCase):
             self.mode(new / "instance.lock"), 0o600
         )
 
-    # Demo mode retains its independent temporary lock namespace.
+    # Demo mode uses a separate shared runtime lock.
     def test_24_demo_isolation(self):
         self.root.chmod(0o775)
-        os.environ.pop("XDG_RUNTIME_DIR", None)
-
         self.acquire(demo=True)
 
+        demo_lock = self.runtime / "datamanie-widget.demo.instance.lock"
+
         self.assertEqual(self.mode(self.root), 0o700)
+        self.assertEqual(self.mode(demo_lock), 0o600)
+        self.assertEqual(self.mode(self.legacy_lock), 0o600)
         self.assertFalse(self.runtime_lock.exists())
+        self.assert_content_preserved()
+
+    def test_25_demo_cross_process_contention(self):
+        import subprocess
+
+        self.acquire(demo=True)
+        other = self.base / "other-demo"
+
+        child = (
+            "import sys; "
+            "from pathlib import Path; "
+            "from instance_linux import acquire_linux_instance; "
+            "release = acquire_linux_instance(Path(sys.argv[1]), demo=True); "
+            "sys.exit(0 if release is None else 1)"
+        )
+
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", child, str(other)],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+        self.assertEqual(
+            result.returncode, 0,
+            result.stdout + result.stderr,
+        )
+        self.assertFalse(other.exists())
+        self.assert_content_preserved()
+
+    def test_26_live_and_demo_coexist(self):
+        self.acquire()
+        demo_root = self.base / "demo-profile"
+        self.acquire(root=demo_root, demo=True)
+
+        self.assertTrue(self.runtime_lock.is_file())
+        self.assertTrue(
+            (self.runtime / "datamanie-widget.demo.instance.lock").is_file()
+        )
+        self.assertTrue((demo_root / "instance.lock").is_file())
+        self.assert_content_preserved()
+
+    def test_27_demo_reacquire_after_process_exit(self):
+        import subprocess
+
+        child = (
+            "import sys; "
+            "from pathlib import Path; "
+            "from instance_linux import acquire_linux_instance; "
+            "release = acquire_linux_instance(Path(sys.argv[1]), demo=True); "
+            "sys.exit(1 if release is None else 0)"
+        )
+
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", child,
+             str(self.base / "child-demo")],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+        self.assertEqual(
+            result.returncode, 0,
+            result.stdout + result.stderr,
+        )
+        self.acquire(demo=True)
+
+    def test_28_demo_missing_runtime_rejected(self):
+        os.environ.pop("XDG_RUNTIME_DIR", None)
+        other = self.base / "new-demo"
+
+        with self.assertRaisesRegex(
+            RuntimeError, "XDG_RUNTIME_DIR is unavailable"
+        ):
+            self.backend.acquire_linux_instance(other, demo=True)
+
+        self.assertFalse(other.exists())
+
+    def test_29_demo_unsafe_runtime_rejected(self):
+        self.runtime.chmod(0o775)
+        other = self.base / "new-demo"
+
+        with self.assertRaises(RuntimeError):
+            self.backend.acquire_linux_instance(other, demo=True)
+
+        self.assertFalse(other.exists())
+        self.assertEqual(self.mode(self.runtime), 0o775)
+        self.assertFalse(
+            (self.runtime / "datamanie-widget.demo.instance.lock").exists()
+        )
+
+    def test_30_demo_profile_failure_releases_runtime(self):
+        self.root.chmod(0o777)
+
+        with self.assertRaises(RuntimeError):
+            self.backend.acquire_linux_instance(self.root, demo=True)
+
+        self.assertFalse(self.legacy_lock.exists())
+        self.assertEqual(self.mode(self.root), 0o777)
+        self.assert_content_preserved()
+
+        self.acquire(root=self.base / "other-demo", demo=True)
+
+    def test_31_demo_descriptor_balance(self):
+        before = len(os.listdir("/proc/self/fd"))
+
+        for _ in range(50):
+            release = self.backend.acquire_linux_instance(
+                self.root, demo=True
+            )
+            self.assertIsNotNone(release)
+            release()
+            release()
+
+        self.assertEqual(
+            len(os.listdir("/proc/self/fd")), before
+        )
         self.assert_content_preserved()
 
 

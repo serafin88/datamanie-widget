@@ -18,6 +18,7 @@ ISCC_SHA256 = (
 
 # The approved hash covers ISCC.exe, not the entire compiler installation.
 def verify_compiler(path):
+    """Require the approved compiler executable hash and return its resolved path."""
     path = path.resolve(strict=True)
     require(path.is_file(), "Inno Setup compiler missing")
     require(path.name.casefold() == "iscc.exe",
@@ -32,6 +33,7 @@ def verify_compiler(path):
 
 
 def verify_payload():
+    """Check mandatory distribution files and run runtime verification."""
     require(DIST.is_dir(), "Application distribution missing")
 
     for relative in (
@@ -54,6 +56,7 @@ def verify_payload():
 
 
 def main():
+    """Verify the build environment and payload before invoking Inno Setup."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iscc", required=True, type=Path)
     args = parser.parse_args()

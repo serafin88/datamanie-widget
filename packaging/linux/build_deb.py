@@ -32,6 +32,10 @@ PROVENANCE_SHA256 = (
 RUNTIME_FILES = (
     "app.py",
     "data_validation.py",
+    "setup_flow.py",
+    "setup_dialog.py",
+    "setup_commit.py",
+    "setup_install.py",
     "error_types.py",
     "instance_linux.py",
     "log_manager.py",
@@ -461,6 +465,9 @@ def create_control(stage, version):
     )
 
     write_file(stage / "DEBIAN/control", control)
+    # Maintainer scripts must remain executable after reproducible normalization.
+    for name in ("postinst", "postrm"):
+        copy_file(PACKAGING / name, stage / "DEBIAN" / name, 0o755)
 
 
 def create_md5sums(stage):
@@ -496,7 +503,8 @@ def normalize(stage, epoch):
 
             expected = (
                 0o755
-                if path == stage / "usr/bin/datamanie-widget"
+                if path in (stage / "usr/bin/datamanie-widget",
+                            stage / "DEBIAN/postinst", stage / "DEBIAN/postrm")
                 else 0o644
             )
 

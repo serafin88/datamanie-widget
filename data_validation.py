@@ -45,6 +45,11 @@ def read_json_object(path: Path) -> tuple[dict, str]:
 
 
 
+def valid_setup_install_id(value):
+    """Accept only the canonical installation identifier format."""
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) is not None
+
+
 def validate_settings(data: dict, status: str, initial_language: str = "cs") -> dict:
     """Normalize settings without independently authorizing account access."""
     # Invalid account selectors or reset flags must never enable an old session.
@@ -87,6 +92,11 @@ def validate_settings(data: dict, status: str, initial_language: str = "cs") -> 
         blocked = True
         phone = ""
     result.update(dashboard_ref=ref, phone=phone, session_reset_pending=blocked)
+    # Setup metadata is advisory and cannot authorize account access.
+    if valid_setup_install_id(data.get("setup_install_id")):
+        result["setup_install_id"] = data["setup_install_id"]
+    if type(data.get("retained_autostart")) is bool:
+        result["retained_autostart"] = data["retained_autostart"]
     return result
 
 

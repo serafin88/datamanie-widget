@@ -6,6 +6,7 @@ browser profile and reads the O2 API from the authenticated web page.
 from __future__ import annotations
 
 import argparse
+import setup_commit
 from html import escape as html_escape
 import json
 import sys
@@ -29,7 +30,7 @@ from o2_client import (fetch_account_data, TransientFailureKind, TransientReques
 from o2_parser import _walk_containers, response_shape, parse_data, discover_refs, normalize_phone, phone_numbers, is_datamanie
 from contextlib import contextmanager
 
-from PySide6.QtCore import Qt, QThread, Signal, QTimer, QPoint, Slot
+from PySide6.QtCore import QLocale, Qt, QThread, Signal, QTimer, QPoint, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QActionGroup, QIcon
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu,
                                QPushButton, QVBoxLayout, QWidget, QGridLayout, QDialog, QFormLayout, QLineEdit, QDialogButtonBox, QMessageBox, QSystemTrayIcon)
@@ -64,11 +65,19 @@ def localize_buttons(box):
             button.setText(tr(label))
 
 
+def apply_window_icon(window):
+    """Set the bundled application icon without changing message severity icons."""
+    icon = QIcon(str(Path(__file__).resolve().with_name("DatamanieWidget.ico")))
+    if not icon.isNull():
+        window.setWindowIcon(icon)
+
+
 def message_box(parent, title, text, icon, buttons=QMessageBox.Ok):
     """Show a localized modal message with a safe default for questions."""
     box = QMessageBox(parent)
     # Dialog messages are plain text only.
     box.setTextFormat(Qt.TextFormat.PlainText)
+    apply_window_icon(box)
     box.setIcon(icon)
     box.setWindowTitle(title)
     box.setText(text)
@@ -328,11 +337,175 @@ class ProgressTrack(QFrame):
         self.resized.emit()
 
 
+def setup_install_id():
+    """Read an installation event only from a verified installed copy."""
+    from setup_install import installation_id
+    return installation_id()
+
+
+def windows_registration():
+    """Return exact managed registration or absence; reject foreign entries."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r'Software\Microsoft\Windows\CurrentVersion\Run') as key:
+            value, kind = winreg.QueryValueEx(key, 'DatamanieWidget')
+    except FileNotFoundError:
+        return ()
+    if kind != winreg.REG_SZ or value not in (startup_command(), startup_command(legacy=True)):
+        raise RuntimeError('Unrecognized startup registration')
+    return (value, kind)
+
+
+def setup_registration():
+    """Distinguish verified absence from an unavailable or unsafe OS state."""
+    try:
+        if startup_supported():
+            if sys.platform == 'win32':
+                startup_command()  # A missing executable cannot be registered.
+                return windows_registration()
+            from startup_linux import setup_registration as inspect_linux
+            return inspect_linux()
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return None
+
+
+def change_registration(previous, enabled, *, restore=None):
+    """Recheck ownership and verify the resulting registration after mutation."""
+    if previous is None or setup_registration() != previous:
+        raise setup_commit.Conflict()
+    legacy = False
+    if sys.platform == 'win32':
+        target = startup_command() if enabled else None
+        if restore:
+            target = restore[0]
+            legacy = target == startup_command(legacy=True)
+            if target != startup_command(legacy=legacy):
+                raise setup_commit.Conflict()
+    else:
+        import startup_linux as backend
+        if restore:
+            legacy = restore[0] == backend._entry_content(legacy=True)
+        target = backend._entry_content(legacy=legacy) if enabled else None
+        if restore and target != restore[0]:
+            raise setup_commit.Conflict()
+    try:
+        if sys.platform == 'win32':
+            set_windows_startup(enabled, previous=previous, legacy=legacy)
+        else:
+            backend.set_linux_startup(enabled, previous=previous, legacy=legacy)
+        observed = setup_registration()
+        if observed is None or (observed[0] if observed else None) != target:
+            raise setup_commit.PartialChange()
+        return observed
+    except Exception as error:
+        if setup_registration() != previous:
+            raise setup_commit.PartialChange() from error
+        raise setup_commit.StartupFailure() from error
+
+
+def setup_pending(settings):
+    """Compare the current native event with the last acknowledged event."""
+    from data_validation import valid_setup_install_id
+    event = setup_install_id()
+    return valid_setup_install_id(event) and event != settings.get('setup_install_id')
+
+
+def setup_snapshot():
+    """Capture the profile, account authorization, install event and OS registration."""
+    return setup_commit.snapshot(CONFIG, credential_state(), account_artifacts_present(),
+                                 setup_install_id(), setup_registration())
+
+
+def edit_setup(parent, active, mode):
+    """Return (settings, prompt for login, cancelled) without adopting another account."""
+    from setup_dialog import SetupDialog
+    from setup_flow import setup_action, preference_draft
+    try:
+        before = setup_snapshot()
+        allowed, reason = validate_session_write(
+            active, before.saved, before.status, before.credentials, before.artifacts)
+        if not allowed:
+            if parent is not None:
+                parent.activate_session_block(reason, before.status)
+                return None, False, True
+            raise setup_commit.Conflict()
+        action = setup_action(before.saved, before.status, before.credentials,
+                              before.artifacts, mode=mode, install_id=before.installation)
+        if action in ('none', 'recovery'):
+            return None, False, False
+        actual = None if before.startup is None else bool(before.startup)
+        current = preference_draft(before.saved, initial_language=active['language'],
+                                   actual_autostart=actual)
+        defaults = preference_draft({}, use_current=False, initial_language=initial_language(),
+                                    actual_autostart=actual)
+        dialog = SetupDialog(current, defaults, action=action, parent=parent)
+        dialog.actual_startup = actual
+        dialog._startup_notice_changed()
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return None, False, True
+            draft = dialog.result_draft
+        finally:
+            dialog.deleteLater()
+        if parent is not None and (parent._closing or parent.blocked):
+            return None, False, True
+        try:
+            result = setup_commit.commit(CONFIG, before, active, draft,
+                                         setup_snapshot, change_registration)
+        except setup_commit.StartupFailure:
+            # Retry without touching startup only after explicit user consent.
+            if show_question(parent, APP_NAME, tr(
+                    'Automatické spuštění se nepodařilo změnit. Uložit ostatní předvolby?')) != QMessageBox.Yes:
+                return None, False, True
+            if parent is not None and (parent._closing or parent.blocked):
+                return None, False, True
+            from dataclasses import replace
+            result = setup_commit.commit(CONFIG, before, active, replace(draft, autostart=None),
+                                         setup_snapshot, change_registration)
+        return result, before.credentials == 'missing', False
+    except setup_commit.PartialChange:
+        message = 'Ověřte nastavení widgetu i automatické spouštění. Změny mohly být uloženy jen částečně.'
+    except setup_commit.Conflict:
+        if parent is not None and not parent._closing and not parent.blocked:
+            saved, status = read_json_object(CONFIG)
+            allowed, reason = validate_session_write(
+                active, saved, status, credential_state(), account_artifacts_present())
+            if not allowed:
+                parent.activate_session_block(reason, status)
+                return None, False, True
+        message = 'Nastavení se změnilo. Otevřete průvodce znovu.'
+    except (OSError, ValueError, RuntimeError, TypeError):
+        message = 'Nastavení se nepodařilo uložit. Zkuste to znovu.'
+    show_warning(parent, APP_NAME, tr(message))
+    return None, False, True
+
+
+def startup_setup(args):
+    """Run manual setup before widget creation; return (stop, login, cancelled).
+
+    Autostart, demo, handoff and recovery bypass the initial wizard.
+    Cancellation stops a clean launch only while the profile remains absent.
+    """
+    if args.demo or args.autostart or args.handoff_from is not None:
+        return False, False, False
+    active = load_session_settings()
+    if active['session_reset_pending']:
+        return False, False, False
+    set_language(active['language'])
+    if not setup_pending(active) and (active['welcome_seen'] or credential_state() == 'present'):
+        return False, False, False
+    result, login, cancelled = edit_setup(None, active, 'manual')
+    return cancelled and not CONFIG.exists(), login, cancelled
+
+
 class Widget(QWidget):
     """Display account data and coordinate UI state and background refreshes."""
     def __init__(self, demo: bool, show_browser: bool = False):
         """Initialize widget state, controls and refresh timers."""
         super().__init__()
+        self._setup_active = self._setup_pending = self._setup_refresh = False
         self.demo = demo
         self.show_browser = show_browser
         self.settings = load_session_settings(demo)
@@ -352,7 +525,7 @@ class Widget(QWidget):
         self.error_label = ""
         self.values = {}
         if demo:
-            self.values = dict(remaining_gb=80.25, total_gb=100, credit=408, bonus_credit=0, expiry="20.11.2026", updated_at=None)
+            self.values = dict(remaining_gb=33.3, total_gb=100, credit=333, bonus_credit=33, expiry="3.3.3333", updated_at=None, phone="999 333 333")
         elif self.configured and not self.blocked:
             cached, cache_status = read_json_object(CACHE)
             if cache_status == "ok":
@@ -544,7 +717,7 @@ class Widget(QWidget):
 
     def _set_tray_hidden(self, checked):
         """Apply an explicit user choice and persist ordinary preferences."""
-        if self._closing:
+        if self._closing or getattr(self, '_setup_active', False) is True:
             return
         if checked:
             if not self._hide_to_tray():
@@ -1191,7 +1364,10 @@ class Widget(QWidget):
                 except ValueError:
                     self.updated.setText(tr('Údaje z poslední aktualizace'))
             else:
-                self.updated.setText(tr('Ukázkové údaje z 6. 11. 2026'))
+                if self.demo:
+                    self.updated.setText(tr('Ukázkové číslo: ') + self.values['phone'])
+                else:
+                    self.updated.setText(tr('Ukázkové údaje z 6. 11. 2026'))
             if self.expired_period():
                 self.updated.setText(tr('Pozor: může jít o předchozí balíček'))
         else:
@@ -1309,6 +1485,10 @@ class Widget(QWidget):
     def refresh(self, *, explicit=False):
         """Start a refresh only when the current session permits it."""
         if self._closing or self.demo or self.paused or self.fetcher is not None:
+            return
+        # Coalesce refresh requests while the modal wizard owns the session.
+        if getattr(self, '_setup_active', False) is True:
+            self._setup_refresh = True
             return
         if (self._credentials_edit_pending
                 or self._credentials_edit_active):
@@ -1461,6 +1641,13 @@ class Widget(QWidget):
             return
         self.update_status()
         diagnostic(LogEvent.WORKER_FINISHED)
+        # Defer setup until the worker has finished; credential edits take priority.
+        if getattr(self, '_setup_pending', False) is True:
+            self._setup_pending = False
+            if not credentials_pending and not self.blocked:
+                self._setup_refresh = pending
+                self.first_run_guide(initial=False)
+                return
         if credentials_pending:
             if self.blocked or self.demo:
                 return
@@ -1578,6 +1765,7 @@ class Widget(QWidget):
         box = QMessageBox(self)
         # Dialog messages are plain text only.
         box.setTextFormat(Qt.TextFormat.PlainText)
+        apply_window_icon(box)
         box.setIcon(QMessageBox.Warning)
         box.setWindowTitle(title)
         box.setText(tr("Star\u0161\u00ed protokoly mohou obsahovat citliv\u00e9 \u00fadaje. P\u0159ed sd\u00edlen\u00edm zkontrolujte jejich obsah. Otev\u0159\u00edt protokol?"))
@@ -1605,6 +1793,7 @@ class Widget(QWidget):
         box = QMessageBox(self)
         # Dialog messages are plain text only.
         box.setTextFormat(Qt.TextFormat.PlainText)
+        apply_window_icon(box)
         box.setIcon(QMessageBox.Question)
         box.setWindowTitle(title)
         box.setText(tr("Vymazat diagnostick\u00fd a havarijn\u00ed protokol v\u010detn\u011b archiv\u016f? Tuto akci nelze vr\u00e1tit."))
@@ -1621,6 +1810,8 @@ class Widget(QWidget):
 
     def open_menu(self):
         """Build and show the widget menu opened by the gear button."""
+        if getattr(self, '_setup_active', False) is True:
+            return
         # Keep menus independent of the widget theme and use the platform style.
         menu = QMenu(self)
         menu.addAction(tr('Aktualizovat'), lambda: self.refresh(explicit=True))
@@ -1682,7 +1873,7 @@ class Widget(QWidget):
             startup.triggered.connect(self.toggle_startup)
         if not self.demo:
             settings_menu.addAction(
-                tr('Průvodce nastavením…'),
+                tr('Dokončit nastavení…' if setup_pending(self.settings) else 'Průvodce nastavením…'),
                 lambda checked=False: self.first_run_guide(initial=False)
             )
         settings_menu.addAction(tr('Otevřít složku nastavení'), lambda: self.open_settings())
@@ -1740,10 +1931,11 @@ class Widget(QWidget):
         box = QMessageBox(self)
         # Dialog messages are plain text only.
         box.setTextFormat(Qt.TextFormat.PlainText)
+        apply_window_icon(box)
         box.setIcon(QMessageBox.Information)
         box.setWindowTitle(tr('O aplikaci'))
         box.setText(
-                         APP_NAME + ' 1.2.0\n\n' +
+                         APP_NAME + ' 1.3.0\n\n' +
                          tr('Autor') + ': Tomáš Vafek (serafin88)\n' +
                          tr('Licence') + ': MIT\n' +
                          tr('Projekt') + ': https://github.com/serafin88/datamanie-widget\n\n' +
@@ -1970,6 +2162,7 @@ class Widget(QWidget):
             show_information(self, tr('Telefonní číslo'), tr('Probíhá načítání. Zkuste nastavení znovu po dokončení.'))
             return
         dialog = QDialog(self)
+        apply_window_icon(dialog)
         dialog.setWindowTitle(tr('Sledované číslo Datamanie'))
         form = QFormLayout(dialog)
         number_input = QLineEdit(self.settings.get('phone', ''))
@@ -2006,105 +2199,66 @@ class Widget(QWidget):
         diagnostic(LogEvent.PHONE_FILTER_CHANGED)
         self.refresh()
 
-    def first_run_guide(self, *, initial=True):
-        """Explain setup and service access risks before authentication."""
-        if self.demo or self._closing:
+    def first_run_guide(self, *, initial=False):
+        """Edit preferences only while the widget owns an idle session."""
+        if (self.demo or self._closing or self.blocked or self._setup_active
+                or self._credentials_edit_active or self._credentials_edit_pending):
             return
+        if self.fetcher is not None:
+            self._setup_pending = True
+            return
+        had_position = self.settings.get('x') is not None
+        self._setup_active = True
+        login = False
+        try:
+            result, login, _ = edit_setup(self, self.settings, 'menu')
+            if result is not None and not self._closing:
+                self.settings = result
+                self.language = result['language']
+                self.theme = result['theme']
+                old_interval = self.interval
+                self.interval = result['refresh_minutes']
+                set_language(self.language)
+                self._translate_tray()
+                self.set_scale(result['widget_scale'], force=True)
+                if result['x'] is not None:
+                    self.move(result['x'], result['y'])
+                elif had_position:
+                    self.move(self.screen().availableGeometry().topLeft())
+                self.keep_on_screen()
+                self._restore_tray_visibility()
+                if self.interval != old_interval:
+                    self._restart_refresh_timer()
+        finally:
+            self._setup_active = False
+        if login:
+            self.offer_login()
+        if self._setup_refresh:
+            self._setup_refresh = False
+            if self.configured and not self.blocked and self.fetcher is None:
+                self.refresh()
 
-        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QStyle
-        from PySide6.QtGui import QPalette
-
-        # Only automatic first-run presentation records welcome_seen.
-        # Manual reentry does not reset preferences or account state.
-        if initial:
-            self.settings['welcome_seen'] = True
-            self.persist_preferences()
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle(
-            tr('První spuštění') if initial else tr('Průvodce nastavením…')
-        )
-        layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(16)
-
-        # DEP-01: establish PlainText immediately after construction,
-        # before assigning translated text or other label properties.
-        def plain_label(text, parent):
-            label = QLabel()
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setParent(parent)
-            label.setText(text)
-            label.setWordWrap(True)
-            return label
-
-        layout.addWidget(plain_label(tr('Widget je určen pro předplacenou Datamanii 100 GB.\nPro načítání údajů nastavte e-mail a heslo účtu Moje O₂. Heslo se ukládá do systémového úložiště přihlašovacích údajů.'), dialog))
-
-        warning = QFrame(dialog)
-        warning.setObjectName('firstRunNotice')
-        dark = dialog.palette().color(QPalette.ColorRole.Window).lightness() < 128
-        accent = '#E9B64E' if dark else '#855300'
-        warning.setStyleSheet(
-            'QFrame#firstRunNotice { border: 1px solid '
-            + accent + '; border-radius: 6px; }'
-        )
-
-        warning_layout = QVBoxLayout(warning)
-        warning_layout.setContentsMargins(12, 12, 12, 12)
-        warning_layout.setSpacing(8)
-
-        header = QHBoxLayout()
-        # Keep the same PlainText construction invariant for icon labels.
-        icon = QLabel()
-        icon.setTextFormat(Qt.TextFormat.PlainText)
-        icon.setParent(warning)
-        icon.setPixmap(dialog.style().standardIcon(
-            QStyle.StandardPixmap.SP_MessageBoxWarning
-        ).pixmap(24, 24))
-        header.addWidget(icon)
-
-        title = plain_label(tr('Důležité upozornění'), warning)
-        font = title.font()
-        font.setBold(True)
-        title.setFont(font)
-        palette = title.palette()
-        from PySide6.QtGui import QColor
-        palette.setColor(QPalette.ColorRole.WindowText, QColor(accent))
-        title.setPalette(palette)
-        header.addWidget(title, 1)
-        warning_layout.addLayout(header)
-
-        warning_layout.addWidget(plain_label(tr('Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.'), warning))
-        layout.addWidget(warning)
-        layout.addWidget(plain_label(tr('Nastavit přihlašovací údaje nyní?'), dialog))
-
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Yes |
-            QDialogButtonBox.StandardButton.No, parent=dialog
-        )
-        yes = buttons.button(QDialogButtonBox.StandardButton.Yes)
-        no = buttons.button(QDialogButtonBox.StandardButton.No)
-        yes.setText(tr('Ano'))
-        no.setText(tr('Ne'))
-        # Require affirmative acceptance before entering credential setup.
-        # Ordinary keyboard dismissal must not default to Yes.
-        yes.setAutoDefault(False)
-        no.setDefault(True)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        no.setFocus()
-
-        screen = dialog.screen()
-        width = min(520, max(240, screen.availableGeometry().width() - 48))
-        dialog.resize(width, dialog.heightForWidth(width))
-
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+    def offer_login(self):
+        """Offer a separate, optional credential step after preference setup."""
+        if self.demo or self._closing or self.blocked or self.configured:
+            return
+        box = QMessageBox(self)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        apply_window_icon(box)
+        box.setWindowTitle(APP_NAME)
+        box.setText(tr('Nastavit přihlašovací údaje nyní?'))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.button(QMessageBox.Yes).setText(tr('Nastavit přihlášení'))
+        box.button(QMessageBox.No).setText(tr('Později'))
+        box.setDefaultButton(QMessageBox.No)
+        if box.exec() == QMessageBox.Yes:
             self.edit_credentials()
 
     def edit_credentials(self):
         """Edit credentials using the guarded session-reset workflow."""
         if self._closing or self.demo:
+            return
+        if getattr(self, '_setup_active', False) is True:
             return
         if self._credentials_edit_active or self._credentials_edit_pending:
             return
@@ -2137,6 +2291,7 @@ class Widget(QWidget):
         generation = self._fetch_generation
         previous = get_credentials()
         dialog = QDialog(self)
+        apply_window_icon(dialog)
         dialog.setWindowTitle(tr('Přihlašovací údaje Moje O₂'))
         form = QFormLayout(dialog)
         email_input = QLineEdit(previous[0] if previous else '')
@@ -2240,8 +2395,8 @@ class Widget(QWidget):
         QApplication.instance().quit()
 
 
-def startup_command() -> str:
-    """Windows per-user startup, without an admin account."""
+def startup_command(legacy=False) -> str:
+    """Return the exact quoted normal-executable Run command, including --autostart unless legacy."""
     if getattr(sys, 'frozen', False):
         target = Path(sys.executable).resolve()
         if target.stem.lower() == 'datamaniewidgetdebug':
@@ -2250,7 +2405,7 @@ def startup_command() -> str:
         target = Path(__file__).resolve().parent / 'dist' / 'DatamanieWidget' / 'DatamanieWidget.exe'
     if not target.is_file() or target.stem.lower() != 'datamaniewidget':
         raise RuntimeError('Normal widget executable unavailable')
-    return '"' + str(target) + '"'
+    return '"' + str(target) + '"' + ('' if legacy else ' --autostart')
 
 
 def startup_supported():
@@ -2295,20 +2450,28 @@ def windows_startup_enabled():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as key:
             value, _ = winreg.QueryValueEx(key, 'DatamanieWidget')
-            return value == startup_command()
+            return value in (startup_command(), startup_command(legacy=True))
     except (FileNotFoundError, RuntimeError):
         return False
 
 
-def set_windows_startup(enabled: bool) -> None:
+def set_windows_startup(enabled: bool, *, previous=None, legacy=False) -> None:
     """Update the current Windows user's Run entry."""
     if sys.platform != 'win32':
         raise RuntimeError('Automatický start je v této verzi připraven pro Windows.')
     import winreg
     key_path = r'Software\Microsoft\Windows\CurrentVersion\Run'
+    original = windows_registration()
+    if previous is not None and original != previous:
+        raise setup_commit.Conflict()
+    if not enabled and not original:
+        return
+    command = startup_command(legacy=legacy) if enabled else None
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
+        if windows_registration() != original:
+            raise setup_commit.Conflict()
         if enabled:
-            winreg.SetValueEx(key, 'DatamanieWidget', 0, winreg.REG_SZ, startup_command())
+            winreg.SetValueEx(key, 'DatamanieWidget', 0, winreg.REG_SZ, command)
             print('Autostart enabled for the current Windows user.')
         else:
             try:
@@ -2322,7 +2485,7 @@ def acquire_single_instance(demo=False):
 
     Windows uses separate session-local mutex names for demo and live mode.
     Linux live instances hold runtime and legacy profile locks.
-    Linux demo instances retain an isolated temporary profile lock.
+    Linux demo instances hold a separate runtime lock and a temporary profile lock.
     """
     if sys.platform == 'win32':
         import ctypes
@@ -2449,13 +2612,25 @@ def uninstall_cleanup(keep_preferences=False):
         # Preserve only explicitly allowed general preferences, never
         # account-specific configuration or session state.
         preferences = {k: saved[k] for k in ('language', 'theme', 'widget_scale', 'refresh_minutes', 'hide_widget')}
+        if saved['x'] is not None and saved['y'] is not None:
+            preferences.update(x=saved['x'], y=saved['y'])
+        registration = setup_registration()
+        # Preserve a previously captured recommendation on cleanup retry.
+        if registration is not None:
+            retained = saved.get('retained_autostart', bool(registration))
+            if registration:
+                retained = True
+            preferences['retained_autostart'] = retained
+            saved['retained_autostart'] = retained
         # Persist the barrier before modifying credentials or account artifacts.
         saved.update(session_reset_pending=True, session_block_reason='reset_pending')
         write_json(CONFIG, saved)
-        if sys.platform == 'win32':
-            set_windows_startup(False)
-        else:
-            set_startup(False)
+        if registration is None:
+            return 1
+        if registration:
+            change_registration(registration, False)
+        if setup_registration() != ():
+            return 1
         try:
             clear_credentials()
         except Exception:
@@ -2521,7 +2696,15 @@ def main():
     parser.add_argument('--keep-preferences', action='store_true', help=argparse.SUPPRESS)
     if sys.platform == 'linux':
         parser.add_argument('--uninstall', action='store_true', help='Uninstall the native Linux package')
+    parser.add_argument('--autostart', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.autostart and (
+        args.demo or args.visible_browser or args.install_startup
+        or args.remove_startup or args.uninstall_cleanup
+        or args.keep_preferences or args.handoff_from is not None
+        or getattr(args, 'uninstall', False)
+    ):
+        parser.error('--autostart cannot be combined with other actions')
     # Reject incompatible actions before any account, registry or handoff side effect.
     if args.demo and (args.visible_browser or args.install_startup or args.remove_startup or args.uninstall_cleanup or args.keep_preferences or args.handoff_from is not None):
         parser.error("--demo cannot be combined with account, startup or handoff actions")
@@ -2611,9 +2794,36 @@ def _report_linux_instance_failure():
         if qt is None:
             qt = QApplication([])
 
+        apply_window_icon(qt)
         QMessageBox.warning(None, APP_NAME, message)
     except Exception:
         # Never route a reporting failure into profile-based logging.
+        pass
+
+
+def _notify_existing_instance(demo=False):
+    """Report a duplicate manual launch without starting another widget."""
+    if sys.platform == 'linux':
+        if os.getuid() == 0 or os.geteuid() != os.getuid():
+            return
+        if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            return
+
+    try:
+        # The runtime lock can be busy before profile validation. Never
+        # consult the account directory, even for the language preference.
+        set_language('cs' if QLocale.system().name().split('_')[0] == 'cs' else 'en')
+        qt = QApplication.instance()
+        if qt is None:
+            qt = QApplication([])
+        show_information(
+            None,
+            APP_NAME,
+            tr("Aplikace je již spuštěna.\nNajdete ji v oznamovací oblasti hlavního panelu."),
+        )
+    except Exception:
+        # Notification failure must not start another instance or
+        # trigger account-profile logging.
         pass
 
 
@@ -2632,13 +2842,29 @@ def run_gui(args):
             print('Diagnostics: mutex is still held by another widget.', flush=True)
             return 2
         # Already running: leave the existing widget untouched.
+        if not args.autostart:
+            _notify_existing_instance(args.demo)
         return 0
     tracker = None
     try:
         app = QApplication(sys.argv)
         app.setApplicationName(APP_NAME)
+        apply_window_icon(app)
         # Qt.Tool windows plus closing settings dialogs can otherwise quit the process.
         app.setQuitOnLastWindowClosed(False)
+        stop, login, cancelled = startup_setup(args)
+        if stop:
+            return 0
+        # Only a successfully locked live GUI may migrate a per-user entry.
+        if not cancelled and sys.platform == 'linux' and not args.demo and startup_supported():
+            try:
+                from startup_linux import migrate_linux_startup
+                migrate_linux_startup()
+            except (OSError, RuntimeError, ValueError):
+                try:
+                    print("Datamanie Widget: autostart migration skipped.", file=sys.stderr)
+                except (OSError, ValueError):
+                    pass
         widget = Widget(args.demo, args.visible_browser)
         # Native foreground tracking is optional and Windows-only.
         # Keep ownership within the GUI event-loop lifetime.
@@ -2654,8 +2880,8 @@ def run_gui(args):
         widget._restore_tray_visibility()
         if not args.demo and widget.blocked:
             QTimer.singleShot(0, widget.show_session_block_warning)
-        if not args.demo and not widget.configured and not widget.blocked and not widget.settings.get('welcome_seen', False):
-            QTimer.singleShot(0, widget.first_run_guide)
+        if login:
+            QTimer.singleShot(0, widget.offer_login)
         return app.exec()
     finally:
         try:

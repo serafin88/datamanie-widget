@@ -90,7 +90,7 @@ def test_demo():
             stack.enter_context(patch.object(app, "QMenu", TestMenu))
             w = app.Widget(True)
             try:
-                assert w.values["remaining_gb"] == 80.25
+                assert w.values == dict(remaining_gb=33.3, total_gb=100, credit=333, bonus_credit=33, expiry="3.3.3333", updated_at=None, phone="999 333 333")
                 assert not w.timer.isActive()
                 for name in ("begin_session_reset", "logout", "enable_autodetect", "edit_phone", "first_run_guide", "edit_credentials", "refresh_visible", "refresh"):
                     getattr(w, name)()
@@ -114,7 +114,7 @@ def test_demo():
                 assert status == 'ok'
                 assert saved["theme"] == "dark"
                 assert saved["language"] == "en"
-                assert w.values["remaining_gb"] == 80.25
+                assert w.values == dict(remaining_gb=33.3, total_gb=100, credit=333, bonus_credit=33, expiry="3.3.3333", updated_at=None, phone="999 333 333")
             finally:
                 w.close()
             for mock in mocks: mock.assert_not_called()

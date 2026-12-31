@@ -1,7 +1,6 @@
 # User guide
 
-This guide covers version 1.2.0 for Windows and Linux Mint.
-Check the [official releases](https://github.com/serafin88/datamanie-widget/releases) for package availability.
+This guide covers version 1.3.0 for Windows and Linux Mint. Check the [official releases](https://github.com/serafin88/datamanie-widget/releases) for package availability.
 
 ## Supported environments
 
@@ -36,8 +35,7 @@ Windows may display its own security warning before the
 installer starts. The installer's information page does not
 replace Windows security checks or override security policies.
 
-Continue through the installation wizard and configure
-automatic startup as required.
+Configure automatic startup in the widget’s setup wizard after installation.
 
 The project-generated Windows executables and installer
 are not digitally signed. Verify the release checksums.
@@ -71,7 +69,36 @@ automatic startup before installing the native package.
 
 ## First launch and account configuration
 
-Launch Datamanie Widget from the application menu.
+### Important notice
+
+Datamanie Widget is an unofficial application that uses the My O₂ web interface. Excessive requests or repeated unsuccessful login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.
+
+### Initial widget setup
+
+After a clean installation, launch the widget from the application menu. The setup guide opens automatically on manual launch.
+
+1. Select the language, appearance, size (50–200%) and refresh interval (15, 30 or 60 minutes). Defaults are light appearance, 100% size and 15 minutes.
+2. Optionally enable automatic startup on login or hiding the widget on startup. Both are off for a clean installation. Hiding requires a working notification area and a configured account. A previous position can be retained only if one exists.
+3. Select **Next**, read the notice and choose **Save settings**. Use **Back** to edit your choices. Changes are saved only on confirmation.
+4. If sign-in is not configured, a separate dialog offers sign-in setup or **Later**. Sign-in is not required to save preferences.
+
+Cancelling clean initial setup exits the application without saving preferences; the guide opens again on the next manual launch.
+
+### Upgrades and reinstalls
+
+After installation, upgrade or same-version reinstall, a manual launch with valid existing settings offers **Use current settings** (the default) or **Set up the widget again**. The latter loads default preferences, not a new account. Both allow edits before saving. Your connected account and sign-in details remain unchanged.
+
+Cancelling preserves existing preferences; pending post-installation setup is offered again on the next manual launch. If automatic startup launched the widget, the guide does not open automatically. Use **Application settings → Finish setup…**. After completion, ordinary launches do not repeat the guide.
+
+A repeated manual launch of the running widget displays a notification rather than opening another instance. A duplicate automatic launch exits silently. Demo mode uses a separate instance scope.
+
+### Running the setup guide again
+
+Edit preferences at any time through **Application settings → Setup guide…**. Cancelling an ordinary manual edit does not trigger the guide on the next launch. The guide is unavailable in demo mode.
+
+If the account session is blocked, follow the recovery instructions before using the setup guide. If a refresh is running, the guide waits for the worker to finish. If automatic startup cannot be verified, its checkbox is unavailable. A failed startup change may offer to save the other preferences only; if partial changes are reported, inspect both the saved settings and the actual startup entry before retrying.
+
+### Account configuration
 
 Use the gear menu and select:
 
@@ -92,17 +119,13 @@ Use **Rediscover Datamanie** to repeat service discovery.
 Wait for the current update to finish before changing
 account settings.
 
-### Important notice
-
-Datamanie Widget is an unofficial application that uses the My O₂ web interface. Excessive requests or repeated unsuccessful login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.
-
-### Running the setup guide again
-
-Select Setup guide… in the Application settings menu. The guide can be opened again without restoring default preferences. Select No if you do not want to proceed to account configuration. This option is not available in demo mode.
-
 ### Integrated user help
 
 The Help action in the widget menu opens the local user guide in the default web browser, using the application language. The guide can be read offline and is also available in demo mode.
+
+### Demo mode
+
+To try the widget without an account, run `datamanie-widget --demo` in a Linux terminal, or run `.\DatamanieWidget.exe --demo` from the Windows installation folder. Demo uses sample data and a temporary profile separate from the real account. It makes no account network requests.
 
 ## Widget controls
 
@@ -212,8 +235,7 @@ or its registered uninstaller.
 The interactive uninstaller offers the option to retain
 widget settings for a future installation.
 
-Credentials, sessions and cached account data are removed
-regardless of that choice.
+Both choices remove local credentials, sessions, cached account data and managed automatic startup. Retention preserves language, theme, scale, refresh interval, visibility, a valid position and a verified startup recommendation. The startup entry is removed; the wizard can offer the recommendation after reinstalling.
 
 If cleanup fails, close the widget and retry uninstallation.
 
@@ -235,8 +257,7 @@ The confirmation dialog offers:
 Both removal choices delete stored credentials, browser
 sessions, cached account data and managed automatic startup.
 
-Keep settings preserves only language, theme, widget scale,
-refresh interval and widget visibility.
+You can keep language, theme, scale, refresh interval, visibility, a valid position and a verified startup preference. Uninstall removes the startup entry. You can enable it again when saving preferences after reinstalling.
 
 After successful user-data cleanup, a system terminal opens
 for confirmation of package removal through APT.

@@ -4,8 +4,8 @@ h1 { color: #185ABD; }
 @media (prefers-color-scheme: dark) {
     h1 { color: #8AB4F8; }
 }
-</style></head><body><header id="top"><h1>Datamanie Widget</h1><p>User help · 1.2.0</p></header><div class="layout"><nav aria-label="Contents"><strong>Contents</strong><ul><li><a href="#supported-environments">Supported environments</a></li><li><a href="#installation">Installation</a></li><li><a href="#first-launch-and-account-configuration">First launch and account configuration</a></li><li><a href="#widget-controls">Widget controls</a></li><li><a href="#notification-area">Notification area</a></li><li><a href="#automatic-startup">Automatic startup</a></li><li><a href="#account-information">Account information</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#uninstallation">Uninstallation</a></li><li><a href="#logout-and-account-privacy">Logout and account privacy</a></li><li><a href="#diagnostics-and-data-sharing">Diagnostics and data sharing</a></li></ul></nav><main>
-<p>This guide describes the 1.2.0 development version. The current public release v1.1.1 supports Windows only. Final acceptance and public distribution of the new version remain pending.</p>
+</style></head><body><header id="top"><h1>Datamanie Widget</h1><p>User help · 1.3.0</p></header><div class="layout"><nav aria-label="Contents"><strong>Contents</strong><ul><li><a href="#supported-environments">Supported environments</a></li><li><a href="#installation">Installation</a></li><li><a href="#first-launch-and-account-configuration">First launch and account configuration</a></li><li><a href="#widget-controls">Widget controls</a></li><li><a href="#notification-area">Notification area</a></li><li><a href="#automatic-startup">Automatic startup</a></li><li><a href="#account-information">Account information</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#uninstallation">Uninstallation</a></li><li><a href="#logout-and-account-privacy">Logout and account privacy</a></li><li><a href="#diagnostics-and-data-sharing">Diagnostics and data sharing</a></li></ul></nav><main>
+<p>This guide covers version 1.3.0 for Windows and Linux Mint.</p>
 <h2 id="supported-environments">Supported environments</h2>
 <ul>
 <li>Windows 10 and Windows 11 x64.</li>
@@ -21,7 +21,7 @@ h1 { color: #185ABD; }
 <p>The interactive installation wizard includes a <strong>Security notice</strong> page explaining the unsigned distribution status, possible Windows security warnings and the purpose and limitations of SHA-256 checksums.</p>
 <p>Read the notice before continuing with installation.</p>
 <p>Windows may display its own security warning before the installer starts. The installer's information page does not replace Windows security checks or override security policies.</p>
-<p>Continue through the installation wizard and configure automatic startup as required.</p>
+<p>Configure automatic startup in the widget’s setup wizard after installation.</p>
 <p>The project-generated Windows executables and installer are not digitally signed. Verify the release checksums. Do not disable Windows Defender, SmartScreen or other security protections to install the application.</p>
 <h3 id="linux">Linux</h3>
 <p>Use the native amd64 DEB package intended for Linux Mint 27.</p>
@@ -32,9 +32,24 @@ h1 { color: #185ABD; }
 <p>GNOME Keyring is recommended. Automatic desktop login or fingerprint authentication may leave the keyring locked. Unlock it when requested by the desktop environment.</p>
 <p>Do not run the widget as root.</p>
 <p>If migrating from a development installation, disable its automatic startup before installing the native package.</p>
-<h2 id="first-launch-and-account-configuration">First launch and account configuration</h2><aside class="notice"><strong>⚠ Important notice</strong><p>Datamanie Widget is an unofficial application that uses the My O₂ web interface. Excessive requests or repeated unsuccessful login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.</p></aside><h3>Running the setup guide again</h3>
-<p>Select Setup guide… in the Application settings menu. The guide can be opened again without restoring default preferences. Select No if you do not want to proceed to account configuration. This option is not available in demo mode.</p>
-<p>Launch Datamanie Widget from the application menu.</p>
+<h2 id="first-launch-and-account-configuration">First launch and account configuration</h2><aside class="notice"><strong>⚠ Important notice</strong><p>Datamanie Widget is an unofficial application that uses the My O₂ web interface. Excessive requests or repeated unsuccessful login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.</p></aside><h3>Initial widget setup</h3>
+<p>After a clean installation, launch the widget from the application menu. The setup guide opens automatically on manual launch.</p>
+<ol>
+<li>Select the language, appearance, size (50–200%) and refresh interval (15, 30 or 60 minutes). Defaults are light appearance, 100% size and 15 minutes.</li>
+<li>Optionally enable automatic startup on login or hiding the widget on startup. Both are off for a clean installation. Hiding requires a working notification area and a configured account. A previous position can be retained only if one exists.</li>
+<li>Select <strong>Next</strong>, read the notice and choose <strong>Save settings</strong>. Use <strong>Back</strong> to edit your choices. Changes are saved only on confirmation.</li>
+<li>If sign-in is not configured, a separate dialog offers sign-in setup or <strong>Later</strong>. Sign-in is not required to save preferences.</li>
+</ol>
+<p>Cancelling clean initial setup exits the application without saving preferences; the guide opens again on the next manual launch.</p>
+<h3>Upgrades and reinstalls</h3>
+<p>After installation, upgrade or same-version reinstall, a manual launch with valid existing settings offers <strong>Use current settings</strong> (the default) or <strong>Set up the widget again</strong>. The latter loads default preferences, not a new account. Both allow edits before saving. Your connected account and sign-in details remain unchanged.</p>
+<p>Cancelling preserves existing preferences; pending post-installation setup is offered again on the next manual launch. If automatic startup launched the widget, the guide does not open automatically. Use <strong>Application settings → Finish setup…</strong>. After completion, ordinary launches do not repeat the guide.</p>
+<p>A repeated manual launch of the running widget displays a notification instead of opening another instance. A duplicate automatic launch exits silently. Demo mode uses a separate instance scope.</p>
+<h3>Running the setup guide again</h3>
+<p>Edit preferences at any time through <strong>Application settings → Setup guide…</strong>. Cancelling an ordinary manual edit does not trigger the guide on the next launch. The guide is unavailable in demo mode.</p>
+<p>If the account session is blocked, follow the recovery instructions before using the setup guide. If a refresh is running, the guide waits for the worker to finish. If automatic startup cannot be verified, its checkbox is unavailable. A failed startup change may offer to save the other preferences only; if partial changes are reported, inspect both the saved settings and the actual startup entry before retrying.</p>
+<h3>Account configuration</h3>
+
 <p>Use the gear menu and select:</p>
 <p><strong>Account and service &gt; Set email / password…</strong></p>
 <p>Enter the email address and password of your My O2 account.</p>
@@ -44,6 +59,8 @@ h1 { color: #185ABD; }
 <p>Wait for the current update to finish before changing account settings.</p>
 <h3>Integrated user help</h3>
 <p>The Help action in the widget menu opens the local user guide in the default web browser, using the application language. The guide can be read offline and is also available in demo mode.</p>
+<h3>Demo mode</h3>
+<p>To try the widget without an account, run <code>datamanie-widget --demo</code> in a Linux terminal, or run <code>.\DatamanieWidget.exe --demo</code> from the Windows installation folder. Demo uses sample data and a temporary profile separate from the real account. It makes no account network requests.</p>
 <h2 id="widget-controls">Widget controls</h2>
 <p>Open the main menu using the gear icon.</p>
 <p>Available controls include:</p>
@@ -142,7 +159,7 @@ h1 { color: #185ABD; }
 <p>Close the widget using Exit.</p>
 <p>Uninstall Datamanie Widget through Windows installed apps or its registered uninstaller.</p>
 <p>The interactive uninstaller offers the option to retain widget settings for a future installation.</p>
-<p>Credentials, sessions and cached account data are removed regardless of that choice.</p>
+<p>Both choices remove local credentials, sessions, cached account data and managed automatic startup. Retention preserves language, theme, scale, refresh interval, visibility, a valid position and a verified startup recommendation. The startup entry is removed; the wizard can offer the recommendation after reinstalling.</p>
 <p>If cleanup fails, close the widget and retry uninstallation.</p>
 <h3 id="linux-1">Linux</h3>
 <p>Close the widget using Exit and unlock the system keyring.</p>
@@ -155,7 +172,7 @@ h1 { color: #185ABD; }
 <li>Cancel.</li>
 </ul>
 <p>Both removal choices delete stored credentials, browser sessions, cached account data and managed automatic startup.</p>
-<p>Keep settings preserves only language, theme, widget scale, refresh interval and widget visibility.</p>
+<p>You can keep language, theme, scale, refresh interval, visibility, a valid position and a verified startup preference. Uninstall removes the startup entry. You can enable it again when saving preferences after reinstalling.</p>
 <p>After successful user-data cleanup, a system terminal opens for confirmation of package removal through APT.</p>
 <p>Administrator authorization may be required for package removal.</p>
 <p><strong>Cancelling package removal in the terminal does not restore user data that has already been deleted.</strong></p>

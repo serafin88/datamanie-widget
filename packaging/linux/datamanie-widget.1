@@ -52,7 +52,9 @@ and removing all application profile data.
 Both choices remove stored account credentials, sessions, cached
 account data, diagnostic logs and automatic startup registration.
 Retained preferences are limited to language, theme, widget scale,
-refresh interval and widget visibility.
+refresh interval, widget visibility, a complete validated position and
+a verified startup recommendation. The registration is removed;
+the setup wizard can offer the recommendation after reinstalling.
 .PP
 After successful user-data cleanup, the application opens a terminal
 and invokes sudo with apt-get remove or apt-get purge.
@@ -86,6 +88,10 @@ Distributed documentation and license information.
 .TP
 .I ~/.config/datamanie-widget/
 Per-user application configuration and runtime data.
+.TP
+.I /var/lib/datamanie-widget/install-id
+Root-owned installation marker, renewed on package configuration,
+retained on removal and deleted on purge.
 .SH NOTES
 Disable automatic startup in a development installation before
 switching to the native package.

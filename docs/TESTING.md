@@ -1,5 +1,36 @@
 # Testing
 
+Version 1.2.0 was published on 2026-12-30. Version 1.3.0 is feature-frozen; consult the official releases page for publication status. Earlier release HOLD statements below describe historical snapshots.
+
+## SETUP-01 — 1.3.0 development
+
+Use disposable profiles and simulated credentials for source tests. Run
+the inventory in release_gates.py and all five standalone scripts. Record
+skips separately. For packaged tests use isolated Windows accounts and
+Mint virtual machines. Capture the event before and after each installation,
+verify cancellation and restart, then compare actual startup registration
+with the saved choice. Verify user isolation and purge separately.
+
+The current Windows source evidence is C.1.R2 (1,523 tests, 1,239 passed,
+284 skipped; five standalone scripts passed). The older INSTANCE-01 and 1.2.0
+records below are historical checkpoints. Run the current 35-module inventory
+through the controlled build; no separate duplicate pre-build run is required.
+
+## Final 1.3.0 regression
+
+L.5: 1,523 tests, 1,522 passed, one skipped, five standalone scripts passed.
+C.7.E and L.6 final builds passed. See [TEST_REPORT.md](TEST_REPORT.md)
+for practical scope and limitations.
+
+## INSTANCE-01 — Earlier 1.3.0 Linux regression
+
+INSTANCE-01.E.1.R3: Linux Mint 27 Cinnamon X11, dedicated regression venv,
+Qt xcb. 65 Python sources, 32 unittest modules, 1461 tests passed in 27.757 s,
+zero failures, errors or skips; five standalone scripts passed. Source syntax,
+source integrity and diff whitespace checks passed. Net increase: 22 unittest
+cases over 1.2.0. Later Windows regression and development installer acceptance are recorded in TEST_REPORT.md; final packaged acceptance was pending at that checkpoint.
+See TEST_REPORT.md for practical acceptance and limitations.
+
 ## Current source regression — 1.2.0
 
 The [test contract reference](TEST_CONTRACTS.md) documents release-gate coverage, implementation-sensitive assertions, security invariants, platform prerequisites and targeted regression selection. Review the relevant contracts before changing production code or tests. Keep the reference current when those contracts change. The reference does not replace execution of the applicable release gates.

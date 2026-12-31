@@ -38,6 +38,17 @@ class WorkerLifecycleTests(unittest.TestCase):
         context.start()
         self.addCleanup(context.stop)
 
+    def test_setup_after_worker_release(self):
+        w = self.widget
+        w._setup_pending = True
+        w._refresh_pending = True
+        w.first_run_guide = Mock(side_effect=lambda **kw: self.assertIsNone(w.fetcher))
+        w.fetch_finished()
+        w.first_run_guide.assert_called_once_with(initial=False)
+        self.assertTrue(w._setup_refresh)
+        self.assertFalse(w._setup_pending)
+        w.refresh.assert_not_called()
+
     def test_generation_allocation(self):
         self.assertEqual(self.widget._next_fetch_generation(), 8)
         self.assertEqual(self.widget._next_fetch_generation(), 9)

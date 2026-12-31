@@ -4,8 +4,8 @@ h1 { color: #185ABD; }
 @media (prefers-color-scheme: dark) {
     h1 { color: #8AB4F8; }
 }
-</style></head><body><header id="top"><h1>Datamanie Widget</h1><p>Uživatelská nápověda · 1.2.0</p></header><div class="layout"><nav aria-label="Obsah"><strong>Obsah</strong><ul><li><a href="#podporovaná-prostředí">Podporovaná prostředí</a></li><li><a href="#instalace">Instalace</a></li><li><a href="#první-spuštění-a-nastavení-účtu">První spuštění a nastavení účtu</a></li><li><a href="#ovládání-widgetu">Ovládání widgetu</a></li><li><a href="#oznamovací-oblast">Oznamovací oblast</a></li><li><a href="#automatické-spouštění">Automatické spouštění</a></li><li><a href="#údaje-o-účtu">Údaje o účtu</a></li><li><a href="#řešení-problémů">Řešení problémů</a></li><li><a href="#odinstalace">Odinstalace</a></li><li><a href="#odhlášení-a-ochrana-soukromí">Odhlášení a ochrana soukromí</a></li><li><a href="#diagnostika-a-sdílení-dat">Diagnostika a sdílení dat</a></li></ul></nav><main>
-<p>Tento návod popisuje vývojovou verzi 1.2.0. Aktuální veřejné vydání v1.1.1 podporuje pouze Windows. Závěrečná akceptace a veřejné vydání nové verze zatím čekají.</p>
+</style></head><body><header id="top"><h1>Datamanie Widget</h1><p>Uživatelská nápověda · 1.3.0</p></header><div class="layout"><nav aria-label="Obsah"><strong>Obsah</strong><ul><li><a href="#podporovaná-prostředí">Podporovaná prostředí</a></li><li><a href="#instalace">Instalace</a></li><li><a href="#první-spuštění-a-nastavení-účtu">První spuštění a nastavení účtu</a></li><li><a href="#ovládání-widgetu">Ovládání widgetu</a></li><li><a href="#oznamovací-oblast">Oznamovací oblast</a></li><li><a href="#automatické-spouštění">Automatické spouštění</a></li><li><a href="#údaje-o-účtu">Údaje o účtu</a></li><li><a href="#řešení-problémů">Řešení problémů</a></li><li><a href="#odinstalace">Odinstalace</a></li><li><a href="#odhlášení-a-ochrana-soukromí">Odhlášení a ochrana soukromí</a></li><li><a href="#diagnostika-a-sdílení-dat">Diagnostika a sdílení dat</a></li></ul></nav><main>
+<p>Tento návod popisuje verzi 1.3.0 pro Windows a Linux Mint.</p>
 <h2 id="podporovaná-prostředí">Podporovaná prostředí</h2>
 <ul>
 <li>Windows 10 a Windows 11 x64.</li>
@@ -21,7 +21,7 @@ h1 { color: #185ABD; }
 <p>Interaktivní průvodce instalací obsahuje stránku <strong>Bezpečnostní upozornění</strong>, která vysvětluje absenci digitálního podpisu, možná bezpečnostní upozornění Windows a účel a omezení kontrolních součtů SHA-256.</p>
 <p>Před pokračováním v instalaci si upozornění přečtěte.</p>
 <p>Windows může zobrazit vlastní bezpečnostní upozornění ještě před spuštěním instalátoru. Informační stránka instalátoru nenahrazuje bezpečnostní kontroly Windows ani neobchází bezpečnostní zásady.</p>
-<p>Pokračujte průvodcem instalací a podle potřeby nastavte automatické spouštění.</p>
+<p>Automatické spouštění nastavíte po instalaci v průvodci přímo ve widgetu.</p>
 <p>Spustitelné soubory pro Windows a instalátor vytvořené projektem nejsou digitálně podepsané. Ověřte kontrolní součty vydání.</p>
 <p>Kvůli instalaci nevypínejte Windows Defender, SmartScreen ani jiné bezpečnostní ochrany.</p>
 <h3 id="linux">Linux</h3>
@@ -33,9 +33,24 @@ h1 { color: #185ABD; }
 <p>Doporučeným poskytovatelem úložiště je GNOME Keyring. Při automatickém přihlášení nebo přihlášení otiskem prstu může klíčenka zůstat zamčená. Na výzvu pracovního prostředí ji odemkněte.</p>
 <p>Widget nespouštějte jako root.</p>
 <p>Při přechodu z vývojové instalace nejprve vypněte její automatické spouštění.</p>
-<h2 id="první-spuštění-a-nastavení-účtu">První spuštění a nastavení účtu</h2><aside class="notice"><strong>⚠ Důležité upozornění</strong><p>Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.</p></aside><h3>Opětovné spuštění průvodce</h3>
-<p>V nabídce Nastavení aplikace vyberte Průvodce nastavením…. Průvodce lze spustit znovu bez obnovení výchozího nastavení. Pokud nechcete pokračovat k nastavení účtu, zvolte Ne. Tato funkce není dostupná v demo režimu.</p>
-<p>Spusťte Datamanie Widget z nabídky aplikací.</p>
+<h2 id="první-spuštění-a-nastavení-účtu">První spuštění a nastavení účtu</h2><aside class="notice"><strong>⚠ Důležité upozornění</strong><p>Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.</p></aside><h3>První nastavení widgetu</h3>
+<p>Po čisté instalaci spusťte widget z nabídky aplikací. Průvodce se otevře automaticky při ručním spuštění.</p>
+<ol>
+<li>Vyberte jazyk, vzhled, velikost (50–200 %) a interval aktualizace (15, 30 nebo 60 minut). Výchozí velikost je 100 %, interval 15 minut a vzhled světlý.</li>
+<li>Podle potřeby zapněte automatické spouštění po přihlášení nebo skrytí widgetu při spuštění. Obě volby jsou při čisté instalaci vypnuté. Skrytí vyžaduje funkční oznamovací oblast a nastavený účet. Předchozí pozici lze zachovat jen tehdy, pokud existuje.</li>
+<li>Klikněte na <strong>Pokračovat</strong>, přečtěte si upozornění a zvolte <strong>Uložit nastavení</strong>. Tlačítko <strong>Zpět</strong> umožňuje úpravy. Změny se uloží až potvrzením.</li>
+<li>Pokud nemáte nastavené přihlášení, samostatný dialog nabídne jeho nastavení nebo volbu <strong>Později</strong>. Přihlášení není podmínkou uložení předvoleb.</li>
+</ol>
+<p>Při zrušení čistého prvního nastavení se aplikace ukončí bez uložení předvoleb; při dalším ručním spuštění se průvodce otevře znovu.</p>
+<h3>Aktualizace a přeinstalace</h3>
+<p>Po instalaci, aktualizaci nebo přeinstalaci stejné verze se při ručním spuštění s platným existujícím nastavením nabídne <strong>Použít stávající nastavení</strong> (výchozí volba) nebo <strong>Nastavit widget znovu</strong>. Druhá volba načte výchozí předvolby, nikoliv nový účet. Obě umožňují předvolby upravit před uložením. Připojený účet a přihlašovací údaje zůstávají nezměněny.</p>
+<p>Zrušení ponechá stávající předvolby; nedokončené nastavení po instalaci se nabídne při dalším ručním spuštění. Pokud widget spustil autostart, průvodce se neotevře automaticky. Použijte <strong>Nastavení aplikace → Dokončit nastavení…</strong>. Po dokončení se průvodce při běžném spuštění neopakuje.</p>
+<p>Opakované ruční spuštění již běžícího widgetu zobrazí upozornění místo otevření další instance. Opakované automatické spuštění skončí bez upozornění. Demo režim má samostatnou ochranu proti souběžnému spuštění.</p>
+<h3>Opětovné spuštění průvodce</h3>
+<p>Předvolby můžete kdykoliv upravit přes <strong>Nastavení aplikace → Průvodce nastavením…</strong>. Zrušení běžné ruční úpravy nevyvolá nový průvodce při dalším spuštění. V demo režimu průvodce není dostupný.</p>
+<p>Pokud je relace účtu blokována, nejprve postupujte podle pokynů k obnově. Pokud probíhá aktualizace, průvodce počká na dokončení načítání. Nelze-li ověřit automatické spouštění, jeho volba není dostupná. Při neúspěšné změně spouštění může aplikace nabídnout uložení pouze ostatních předvoleb. Pokud ohlásí částečnou změnu, před opakováním ověřte uložené nastavení i skutečnou registraci automatického spouštění.</p>
+<h3>Nastavení účtu</h3>
+
 <p>Otevřete menu ozubeným kolem a vyberte:</p>
 <p><strong>Účet a služba &gt; Nastavit e-mail / heslo…</strong></p>
 <p>Zadejte e-mail a heslo svého účtu Moje O2.</p>
@@ -45,6 +60,8 @@ h1 { color: #185ABD; }
 <p>Před změnou nastavení účtu počkejte na dokončení načítání.</p>
 <h3>Integrovaná nápověda</h3>
 <p>Položka Nápověda v nabídce widgetu otevře místní uživatelský návod ve výchozím webovém prohlížeči podle jazyka aplikace. Návod lze číst bez připojení k internetu a je dostupný také v demo režimu.</p>
+<h3>Demo režim</h3>
+<p>Pro vyzkoušení bez účtu spusťte v terminálu Linuxu <code>datamanie-widget --demo</code>, nebo ve Windows spusťte <code>.\DatamanieWidget.exe --demo</code> z instalační složky. Demo používá ukázkové údaje a dočasný profil oddělený od skutečného účtu. Neprovádí síťové požadavky na účet.</p>
 <h2 id="ovládání-widgetu">Ovládání widgetu</h2>
 <p>Hlavní menu otevřete kliknutím na ozubené kolo.</p>
 <p>Dostupné ovládací prvky zahrnují:</p>
@@ -144,7 +161,7 @@ h1 { color: #185ABD; }
 <p>Ukončete widget pomocí položky Ukončit.</p>
 <p>Odinstalujte Datamanie Widget prostřednictvím seznamu nainstalovaných aplikací Windows nebo registrovaného odinstalačního programu.</p>
 <p>Interaktivní odinstalátor nabízí možnost zachovat nastavení widgetu pro případnou další instalaci.</p>
-<p>Přihlašovací údaje, relace a uložená data účtu jsou odstraněny bez ohledu na tuto volbu.</p>
+<p>Obě volby odstraní místní přihlašovací údaje, relace, uložená data účtu a spravovanou registraci automatického spouštění. Zachovat lze jazyk, motiv, velikost, interval aktualizací, viditelnost, platnou pozici a ověřené doporučení automatického spouštění. Registrace se odstraní; průvodce může doporučení nabídnout po přeinstalaci.</p>
 <p>Pokud čištění selže, ukončete widget a odinstalaci zopakujte.</p>
 <h3 id="linux-1">Linux</h3>
 <p>Ukončete widget pomocí položky Ukončit a odemkněte systémovou klíčenku.</p>
@@ -157,7 +174,7 @@ h1 { color: #185ABD; }
 <li>Zrušit.</li>
 </ul>
 <p>Obě možnosti odstranění smažou uložené přihlašovací údaje, relace prohlížeče, uložená data účtu a spravovanou registraci automatického spouštění.</p>
-<p>Při zachování nastavení zůstane pouze jazyk, motiv, velikost widgetu, interval aktualizací a viditelnost widgetu.</p>
+<p>Kromě jazyka, motivu, velikosti, intervalu aktualizací a viditelnosti lze zachovat také platnou pozici a ověřenou volbu automatického spuštění. Odinstalace registraci odstraní. Po přeinstalaci ji můžete znovu povolit při ukládání předvoleb.</p>
 <p>Po úspěšném vyčištění uživatelských dat se otevře systémový terminál pro potvrzení odstranění balíčku přes APT.</p>
 <p>Odstranění balíčku může vyžadovat oprávnění správce.</p>
 <p><strong>Zrušení odinstalace v terminálu neobnoví již odstraněná uživatelská data.</strong></p>

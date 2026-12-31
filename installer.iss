@@ -1,8 +1,12 @@
-﻿#define AppVersion "1.2.0"
+﻿#define AppVersion "1.3.0"
 [Setup]
 AppId=DatamanieWidget
 AppName=Datamanie Widget
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
+VersionInfoProductVersion={#AppVersion}.0
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
 AppPublisher=serafin88
 AppPublisherURL=https://github.com/serafin88/datamanie-widget
 DefaultDirName={localappdata}\Programs\DatamanieWidget
@@ -29,8 +33,6 @@ Name: "cs"; MessagesFile: "compiler:Languages\Czech.isl"
 [CustomMessages]
 cs.Desktop=Vytvořit zástupce na ploše
 en.Desktop=Create a desktop shortcut
-cs.Autostart=Spouštět Datamanie Widget automaticky s Windows
-en.Autostart=Start Datamanie Widget automatically with Windows
 cs.Launch=Spustit Datamanie Widget
 en.Launch=Launch Datamanie Widget
 cs.Keep=Chcete zachovat nastavení widgetu pro případnou další instalaci?%n%nPřihlašovací údaje, relace a uložená data budou odstraněny.
@@ -59,8 +61,6 @@ cs.SecurityNoticeText=Instalátor a spustitelné soubory aplikace vytvořené pr
 en.SecurityNoticeText=The project-generated installer and application executables are not digitally signed.%n%nWindows SmartScreen may display a warning. Security policies may reject installation.%n%nSHA-256 checksums verify file integrity, not publisher identity.%n%nDownload only from official project releases and verify the checksums.%n%nDo not disable Windows Defender, SmartScreen or other security protections to install the application.
 [Tasks]
 Name: "desktopicon"; Description: "{cm:Desktop}"
-Name: "autostart"; Description: "{cm:Autostart}"; Check: DefaultStartupEnabled
-Name: "autostart"; Description: "{cm:Autostart}"; Flags: unchecked; Check: not DefaultStartupEnabled
 [Files]
 Source: "dist\DatamanieWidget\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [InstallDelete]
@@ -73,6 +73,8 @@ Type: filesandordirs; Name: "{app}\licenses\native\mesa-11.2.2"
 Type: filesandordirs; Name: "{app}\licenses\native\llvm-3.6.2.src"
 [Registry]
 Root: HKCU; Subkey: "Software\DatamanieWidget"; ValueType: string; ValueName: "InitialLanguage"; ValueData: "{language}"; Flags: uninsdeletevalue uninsdeletekeyifempty
+; Register uninstall cleanup for the ID written at ssPostInstall.
+Root: HKCU; Subkey: "Software\DatamanieWidget"; ValueType: none; ValueName: "InstallId"; Flags: uninsdeletevalue
 [Icons]
 Name: "{group}\Datamanie Widget"; Filename: "{app}\DatamanieWidget.exe"
 Name: "{group}\Uninstall Datamanie Widget"; Filename: "{uninstallexe}"
@@ -85,18 +87,51 @@ const
   WidgetUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\DatamanieWidget_is1';
   WidgetRunName = 'DatamanieWidget';
 
-function DefaultStartupEnabled(): Boolean;
-var
-  InstalledPath, RunValue: String;
+function IsManagedStartup(InstalledPath, RunValue: String): Boolean;
 begin
-  Result := not RegKeyExists(HKCU, WidgetUninstallKey);
-  if Result then Exit;
-  if not RegQueryStringValue(HKCU, WidgetUninstallKey, 'Inno Setup: App Path', InstalledPath) then Exit;
-  if InstalledPath = '' then Exit;
-  if not RegQueryStringValue(HKCU, WidgetRunKey, WidgetRunName, RunValue) then Exit;
   InstalledPath := AddBackslash(InstalledPath);
   Result := (CompareText(RunValue, '"' + InstalledPath + 'DatamanieWidget.exe"') = 0) or
-    (CompareText(RunValue, '"' + InstalledPath + 'DatamanieWidget\DatamanieWidget.exe"') = 0);
+    (CompareText(RunValue, '"' + InstalledPath + 'DatamanieWidget\DatamanieWidget.exe"') = 0) or
+    (CompareText(RunValue, '"' + InstalledPath + 'DatamanieWidget.exe" --autostart') = 0);
+end;
+
+type
+  TInstallGuid = record
+    D1: Cardinal;
+    D2, D3: Word;
+    D4: array[0..7] of Byte;
+  end;
+
+function CoCreateGuid(var Guid: TInstallGuid): Integer;
+  external 'CoCreateGuid@ole32.dll stdcall';
+
+{ Fixed-width conversion avoids relying on unsupported IntToHex in Pascal Script. }
+function InstallHex(Value: Cardinal; Digits: Integer): String;
+var
+  I: Integer;
+  HexDigits: String;
+begin
+  HexDigits := '0123456789abcdef';
+  Result := '';
+  for I := 1 to Digits do
+  begin
+    Result := HexDigits[(Value mod 16) + 1] + Result;
+    Value := Value div 16;
+  end;
+end;
+
+{ Generate a fresh event ID for each completed installation, not each launch. }
+function NewInstallId(): String;
+var
+  G: TInstallGuid;
+  I: Integer;
+begin
+  if CoCreateGuid(G) <> 0 then
+    RaiseException('Could not generate installation ID.');
+  Result := InstallHex(G.D1, 8) + InstallHex(G.D2, 4) + InstallHex(G.D3, 4);
+  for I := 0 to 7 do
+    Result := Result + InstallHex(G.D4[I], 2);
+  Result := Lowercase(Result);
 end;
 
 { Explicit labels avoid the Windows UI language in our own confirmations. }
@@ -222,26 +257,49 @@ begin
     CustomMessage('SecurityNoticeText'));
 end;
 
+var
+  StartupWasPresent, StartupWasManaged: Boolean;
+  PreviousStartup: String;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  OldExe, OldDebug: String;
+  OldExe, OldDebug, CurrentStartup, PreviousPath, DesiredStartup: String;
+  CanChangeStartup: Boolean;
 begin
   OldExe := ExpandConstant('{app}\DatamanieWidget\DatamanieWidget.exe');
   OldDebug := ExpandConstant('{app}\DatamanieWidget\DatamanieWidgetDebug.exe');
+  if CurStep = ssInstall then
+  begin
+    { Capture the old installation path before Setup changes uninstall metadata. }
+    StartupWasPresent := RegValueExists(HKCU, WidgetRunKey, WidgetRunName);
+    StartupWasManaged := False;
+    if StartupWasPresent and RegKeyExists(HKCU, WidgetUninstallKey) then
+      if RegQueryStringValue(HKCU, WidgetRunKey, WidgetRunName, PreviousStartup) then
+        if RegQueryStringValue(HKCU, WidgetUninstallKey, 'Inno Setup: App Path', PreviousPath) then
+          if PreviousPath <> '' then
+            StartupWasManaged := IsManagedStartup(PreviousPath, PreviousStartup);
+  end;
   if CurStep = ssPostInstall then
   begin
-    if WizardIsTaskSelected('autostart') then
+    DesiredStartup := '"' + ExpandConstant('{app}\DatamanieWidget.exe') + '" --autostart';
+    { Preserve absent or foreign registrations; migrate only unchanged managed entries. }
+    if StartupWasPresent then
     begin
-      if not RegWriteStringValue(HKCU, WidgetRunKey, WidgetRunName, '"' + ExpandConstant('{app}\DatamanieWidget.exe') + '"') then
-        RaiseException('Could not enable widget autostart.');
-    end
-    else if RegValueExists(HKCU, WidgetRunKey, WidgetRunName) then
-      if not RegDeleteValue(HKCU, WidgetRunKey, WidgetRunName) then
-        RaiseException('Could not disable widget autostart.');
+      CanChangeStartup := StartupWasManaged and
+        RegQueryStringValue(HKCU, WidgetRunKey, WidgetRunName, CurrentStartup) and
+        (CurrentStartup = PreviousStartup);
+      if not CanChangeStartup then
+        Log('Unrecognized or changed autostart entry preserved.')
+      else if PreviousStartup <> DesiredStartup then
+        if not RegWriteStringValue(HKCU, WidgetRunKey, WidgetRunName, DesiredStartup) then
+          RaiseException('Could not migrate widget autostart.');
+    end;
     { Remove only the known legacy distribution, after the new files exist. }
     if FileExists(OldExe) and FileExists(OldDebug) and DirExists(ExpandConstant('{app}\DatamanieWidget\_internal')) then
       if not DelTree(ExpandConstant('{app}\DatamanieWidget'), True, True, True) then
         Log('Legacy distribution could not be fully removed.');
+    if not RegWriteStringValue(HKCU, 'Software\DatamanieWidget', 'InstallId', NewInstallId()) then
+      RaiseException('Could not record installation ID.');
   end;
 end;
 

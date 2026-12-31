@@ -11,10 +11,13 @@ from prepare_build_env import clean_environment, require
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist" / "DatamanieWidget"
-INSTALLER = ROOT / "installer-output" / "DatamanieWidget-Setup-1.2.0.exe"
+INSTALLER = ROOT / "installer-output" / "DatamanieWidget-Setup-1.3.0.exe"
 
 UNITTEST_MODULES = (
     "test_data_validation",
+    "test_setup_flow",
+    "test_setup_commit",
+    "test_setup_install",
     "test_log_manager",
     "test_o2_origin",
     "test_o2_parser",
@@ -70,6 +73,7 @@ NATIVE_NOTICES = (
 
 
 def run(*arguments):
+    """Execute a bounded child command in the controlled Windows environment."""
     env = clean_environment()
     env["QT_QPA_PLATFORM"] = "windows"
     subprocess.run(
@@ -82,6 +86,7 @@ def run(*arguments):
 
 
 def source_regression():
+    """Compile root Python sources and run the required regression suites."""
     for path in sorted(ROOT.glob("*.py")):
         compile(path.read_bytes(), str(path), "exec")
 
@@ -97,6 +102,7 @@ def source_regression():
 
 
 def same_file(source, destination):
+    """Require byte-identical reference and distributed notice content."""
     require(source.is_file(), "Missing reference: " + str(source))
     require(destination.is_file(), "Missing notice: " + str(destination))
     require(
@@ -107,6 +113,7 @@ def same_file(source, destination):
 
 
 def verify_notices():
+    """Verify required project, Python and native dependency notices."""
     for name in NATIVE_NOTICES:
         same_file(
             ROOT / "native-notices" / name,
@@ -136,6 +143,7 @@ def verify_notices():
 # Privacy approvals bind scope, path, line, category and file hash.
 # A changed file requires renewed review of its approved findings.
 def verify_privacy(root, scope):
+    """Reject scanner findings not covered by exact scope and hash approvals."""
     import json
     import re
 
@@ -219,6 +227,7 @@ def verify_privacy(root, scope):
 
 
 def inventory(root, exclude=()):
+    """Record file sizes and hashes; reject symlinks and junctions."""
     result = {}
     for path in sorted(root.rglob("*")):
         require(not path.is_symlink(), "Unexpected symlink")
@@ -237,6 +246,7 @@ def inventory(root, exclude=()):
 
 
 def source_inventory():
+    """Inventory source inputs excluding generated top-level directories."""
     return inventory(
         ROOT,
         exclude=(".git", "build", "dist", "installer-output", "__pycache__")
@@ -244,6 +254,7 @@ def source_inventory():
 
 
 def record_source_inputs():
+    """Create the pre-build source inventory in the build environment."""
     import json
     target = Path(sys.prefix) / "release-source-inputs.json"
     with target.open("x", encoding="utf-8") as stream:
@@ -254,6 +265,11 @@ def record_source_inputs():
 # Manifest gate results assume the complete release orchestration.
 # A standalone post-installer invocation is not evidence of earlier gates.
 def write_build_manifest(iscc):
+    """Verify unchanged inputs and record evidence after the controlled orchestration.
+
+    The earlier gate flags rely on execution through build_release.py; this
+    function does not independently prove those stages ran.
+    """
     import json
     from importlib.metadata import distributions
     from build_installer import verify_compiler
@@ -276,7 +292,7 @@ def write_build_manifest(iscc):
 
     manifest = {
         "schema": 1,
-        "release": "1.2.0",
+        "release": "1.3.0",
         "python": sys.version,
         "packages": sorted(
             (d.metadata["Name"], d.version)
@@ -321,6 +337,7 @@ def write_build_manifest(iscc):
 
 
 def main():
+    """Dispatch the requested mandatory release gate."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--phase", required=True,

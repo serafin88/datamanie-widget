@@ -83,7 +83,7 @@ class InstalledStartupTests(NativeInstallationTestCase):
             with patch.object(backend.os, "access", return_value=True):
                 content = backend._entry_content().decode("utf-8")
 
-        expected = "Exec=" + backend._exec_argument(str(LAUNCHER))
+        expected = "Exec=" + backend._exec_argument(str(LAUNCHER)) + " " + backend._exec_argument("--autostart")
 
         self.assertIn(expected, content.splitlines())
         self.assertNotIn("app.py", content)
