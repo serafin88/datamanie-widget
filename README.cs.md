@@ -1,5 +1,10 @@
 # Datamanie Widget
 
+![Verze](https://img.shields.io/badge/version-1.2.0-blue)
+![Platformy](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational)
+![Licence](https://img.shields.io/badge/license-MIT-green)
+
+
 > [!CAUTION]
 > **Datamanie Widget je neoficiální aplikace využívající webové rozhraní Moje O₂. Nadměrný počet požadavků nebo opakované neúspěšné pokusy o přihlášení mohou vést k vyžádání ručního ověření (CAPTCHA) nebo dočasnému zablokování přístupu ke službě Moje O₂, a to i při použití běžného webového prohlížeče.**
 
@@ -7,7 +12,11 @@
 
 Neoficiální widget pro českou O2 Datamanii 100 GB / 30 dní. Přihlášení e-mailem a heslem bylo ověřeno na jednom účtu. Projekt je nezávislý a není podporován ani schválen společností O2.
 
-![Světlý](docs/images/cs/widget-light.png) ![Tmavý](docs/images/cs/widget-dark.png)
+## Ukázka aplikace
+
+| Světlý motiv | Tmavý motiv |
+|:---:|:---:|
+| <img src="docs/images/cs/widget-light.png" width="300" alt="Český světlý motiv"> | <img src="docs/images/cs/widget-dark.png" width="300" alt="Český tmavý motiv"> |
 
 ## Stažení a instalace
 

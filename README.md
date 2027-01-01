@@ -1,5 +1,10 @@
 # Datamanie Widget
 
+![Version](https://img.shields.io/badge/version-1.2.0-blue)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+
 > [!CAUTION]
 > **Datamanie Widget is an unofficial application using the My O₂ web interface. Excessive requests or repeated failed login attempts may trigger manual verification (CAPTCHA) or temporarily block access to the My O₂ service, even when using a regular web browser.**
 
@@ -7,7 +12,11 @@
 
 Unofficial desktop widget for Czech O2 Datamanie 100 GB / 30 days. Email/password login has been tested with one account only. The project is independent of O2 and is not supported or endorsed by O2.
 
-![Light](docs/images/en/widget-light.png) ![Dark](docs/images/en/widget-dark.png)
+## Application preview
+
+| Light theme | Dark theme |
+|:---:|:---:|
+| <img src="docs/images/en/widget-light.png" width="300" alt="English light theme"> | <img src="docs/images/en/widget-dark.png" width="300" alt="English dark theme"> |
 
 ## Download and installation
 
